@@ -42,7 +42,7 @@ final class LyricsNotificationController {
         LyricsNotificationPublicationKey?
 
     @ObservationIgnored
-    private var isSynchronizedAsCleared = false
+    private var isClearRequested = false
 
     init(
         preferences: LyricsNotificationPreferences,
@@ -176,15 +176,10 @@ final class LyricsNotificationController {
 
     func clear() {
         lastPublicationKey = nil
-        if publicationWorker != nil {
-            pendingAction = .clear
-        }
-        guard !isSynchronizedAsCleared
-                || publicationWorker != nil else {
-            return
-        }
-        isSynchronizedAsCleared = true
-        removeCurrentNotification()
+        guard !isClearRequested else { return }
+        isClearRequested = true
+        pendingAction = .clear
+        startPublicationWorker()
     }
 
     private var shouldPresentForCurrentApplicationState: Bool {
@@ -202,9 +197,11 @@ final class LyricsNotificationController {
         _ publication: LyricsNotificationPublication
     ) {
         pendingAction = .publish(publication)
-        isSynchronizedAsCleared = false
-        removeCurrentNotification()
+        isClearRequested = false
+        startPublicationWorker()
+    }
 
+    private func startPublicationWorker() {
         guard publicationWorker == nil else { return }
         publicationWorker = Task { [weak self] in
             await self?.processPendingPublications()
@@ -215,11 +212,11 @@ final class LyricsNotificationController {
         while !Task.isCancelled,
               let action = pendingAction {
             pendingAction = nil
-            guard case let .publish(publication) = action else {
-                removeCurrentNotification()
-                isSynchronizedAsCleared = true
-                continue
-            }
+            // Remove the previous lyric once, in order with add(). A new
+            // play/pause or lyric may supersede this action while we wait.
+            await removeCurrentNotification()
+            guard pendingAction == nil, !Task.isCancelled,
+                  case let .publish(publication) = action else { continue }
 
             let settings = await notificationCenter
                 .notificationSettings()
@@ -247,7 +244,7 @@ final class LyricsNotificationController {
                 try await notificationCenter.add(
                     request
                 )
-                isSynchronizedAsCleared = false
+                guard pendingAction == nil else { continue }
                 lastErrorDescription = nil
             } catch {
                 handlePublicationFailure(
@@ -259,18 +256,11 @@ final class LyricsNotificationController {
         }
 
         publicationWorker = nil
-        if pendingAction != nil {
-            publicationWorker = Task { [weak self] in
-                await self?.processPendingPublications()
-            }
-        }
     }
 
     private func request(
         for publication: LyricsNotificationPublication
     ) async -> UNNotificationRequest {
-        removeCurrentNotification()
-
         let content = UNMutableNotificationContent()
         content.title = publication.text.title
         content.subtitle = publication.text.subtitle
@@ -305,23 +295,26 @@ final class LyricsNotificationController {
         _ publication: LyricsNotificationPublication,
         errorDescription: String?
     ) {
-        if lastPublicationKey == publication.key {
-            lastPublicationKey = nil
-        }
-        isSynchronizedAsCleared = true
+        guard pendingAction == nil, lastPublicationKey == publication.key else { return }
+        lastPublicationKey = nil
+        isClearRequested = true
         lastErrorDescription = errorDescription
-        removeCurrentNotification()
     }
 
-    private func removeCurrentNotification() {
-        let identifiers = [
-            LyricsNotificationConstants.notificationID
-        ]
-        notificationCenter.removePendingNotificationRequests(
-            withIdentifiers: identifiers
-        )
-        notificationCenter.removeDeliveredNotifications(
-            withIdentifiers: identifiers
-        )
+    private func removeCurrentNotification() async {
+        let identifiers = [LyricsNotificationConstants.notificationID]
+        // These synchronous XPC calls can block for seconds. Only the
+        // notification worker should wait for them, never playback or UI.
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async { [notificationCenter] in
+                notificationCenter.removePendingNotificationRequests(
+                    withIdentifiers: identifiers
+                )
+                notificationCenter.removeDeliveredNotifications(
+                    withIdentifiers: identifiers
+                )
+                continuation.resume()
+            }
+        }
     }
 }
