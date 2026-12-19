@@ -342,18 +342,13 @@ struct LibrarySongsView: View {
         Task { @MainActor in
             defer { isPreparingPlayback = false }
             do {
-                let songs = if isSearching {
-                    displayedSongs
-                } else {
-                    try await library.favoriteSongsForPlayback()
-                }
-                try Task.checkCancellation()
-                let sourceID = library.likedPlaylistID
-                if let song {
-                    await player.play(song, in: songs, sourceID: sourceID)
-                } else {
-                    await player.playAll(songs, sourceID: sourceID, shuffled: shuffled)
-                }
+                try await player.playCollection(
+                    ids: isSearching ? [] : library.favoriteSongIDs,
+                    displayed: displayedSongs,
+                    startingAt: song,
+                    sourceID: library.likedPlaylistID,
+                    shuffled: shuffled
+                )
             } catch is CancellationError {
                 return
             } catch {

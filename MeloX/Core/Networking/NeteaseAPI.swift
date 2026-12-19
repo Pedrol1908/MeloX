@@ -58,6 +58,7 @@ final class NeteaseAPI {
     private let pathMonitor = NWPathMonitor()
 
     private(set) var isCellularData = false
+    private(set) var isOffline = false
 
     @ObservationIgnored
     let client: NeteaseDirectClient
@@ -77,6 +78,7 @@ final class NeteaseAPI {
             let isCellular = path.usesInterfaceType(.cellular)
             Task { @MainActor [weak self] in
                 self?.isCellularData = isCellular
+                self?.isOffline = path.status == .unsatisfied
             }
         }
         pathMonitor.start(queue: DispatchQueue(label: "MeloX.NetworkMonitor"))

@@ -53,6 +53,20 @@ struct PlaybackQueue {
 
     private var shuffledOrder: [Int] = []
     private var shuffledPosition = 0
+    private var nextCycle: [Int]?
+
+    // Stage the wrap while the last song is playing. Up Next, AutoMix and
+    // manual skips must all agree on the same incoming track.
+    private mutating func prepareNextCycle() {
+        guard isShuffled, songs.count > 1, shuffledPosition == songs.count - 1 else {
+            nextCycle = nil
+            return
+        }
+        nextCycle = PlaybackShuffle.order(
+            for: songs.map(\.id),
+            recent: shuffledOrder.suffix(20).map { songs[$0].id }
+        )
+    }
 
     var currentSong: Song? {
         guard songs.indices.contains(currentIndex) else { return nil }
@@ -65,6 +79,7 @@ struct PlaybackQueue {
 
     func upcomingIndices(wraps: Bool) -> [Int] {
         guard !songs.isEmpty else { return [] }
+        if wraps, let nextCycle { return nextCycle.filter { $0 != currentIndex } }
         let order = isShuffled
             ? shuffledOrder
             : Array(songs.indices)
@@ -124,6 +139,13 @@ struct PlaybackQueue {
         let order = isShuffled ? shuffledOrder : Array(songs.indices)
         guard !order.isEmpty else { return false }
         let position = isShuffled ? shuffledPosition : currentIndex
+        if offset == 1, wraps, let nextCycle {
+            shuffledOrder = nextCycle
+            shuffledPosition = 0
+            currentIndex = nextCycle[0]
+            self.nextCycle = nil
+            return true
+        }
         var destination = position + offset
         if order.indices.contains(destination) {
             // Continue in the existing order.
@@ -136,6 +158,7 @@ struct PlaybackQueue {
         if isShuffled {
             shuffledPosition = destination
             currentIndex = order[destination]
+            prepareNextCycle()
         } else {
             currentIndex = destination
         }
@@ -150,6 +173,7 @@ struct PlaybackQueue {
     }
 
     mutating func setShuffleOrder(_ order: [Int]?) {
+        defer { prepareNextCycle() }
         guard let order, isValidShuffleOrder(order) else {
             isShuffled = false
             shuffledOrder = []
@@ -171,6 +195,7 @@ struct PlaybackQueue {
         songs.append(contentsOf: newSongs)
         guard isShuffled else { return }
 
+        nextCycle = nil
         shuffledOrder.append(contentsOf: firstNewIndex..<songs.count)
     }
 
@@ -185,6 +210,7 @@ struct PlaybackQueue {
 
         guard isShuffled else { return }
 
+        nextCycle = nil
         shuffledOrder = shuffledOrder.map { index in
             index >= insertionIndex ? index + 1 : index
         }
@@ -199,6 +225,7 @@ struct PlaybackQueue {
     }
 
     mutating func keepCurrentSongOnly() {
+        nextCycle = nil
         guard let currentSong else {
             songs = []
             currentIndex = 0
@@ -271,6 +298,16 @@ struct PlaybackQueue {
         toOffset destination: Int,
         wraps: Bool
     ) {
+        if wraps, let nextCycle {
+            let positions = nextCycle.indices.filter { nextCycle[$0] != currentIndex }
+            let reordered = moved(
+                positions.map { nextCycle[$0] }, fromOffsets: source, toOffset: destination
+            )
+            var updated = nextCycle
+            for (position, index) in zip(positions, reordered) { updated[position] = index }
+            self.nextCycle = updated
+            return
+        }
         if isShuffled {
             var positions = Array(
                 shuffledOrder.indices.dropFirst(
@@ -322,6 +359,7 @@ struct PlaybackQueue {
         guard isShuffled else { return }
         if let position = shuffledOrder.firstIndex(of: currentIndex) {
             shuffledPosition = position
+            prepareNextCycle()
         } else {
             setShuffleOrder(nil)
         }

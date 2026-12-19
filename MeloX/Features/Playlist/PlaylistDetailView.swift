@@ -658,22 +658,13 @@ struct PlaylistDetailView: View {
         defer { isPreparingPlayback = false }
 
         do {
-            let trackIDs = currentPlaylist.trackIDs.map(\.id)
-            let songs = if trackIDs.isEmpty {
-                currentPlaylist.tracks
-            } else {
-                try await api.songDetailsCollection(
-                    ids: trackIDs,
-                    prefetched: currentPlaylist.tracks
-                )
-            }
-            try Task.checkCancellation()
-            guard playlist?.id == currentPlaylist.id else { return }
-            if let song {
-                await player.play(song, in: songs, sourceID: currentPlaylist.id)
-            } else {
-                await player.playAll(songs, sourceID: currentPlaylist.id, shuffled: shuffled)
-            }
+            try await player.playCollection(
+                ids: currentPlaylist.trackIDs.map(\.id),
+                displayed: currentPlaylist.tracks,
+                startingAt: song,
+                sourceID: currentPlaylist.id,
+                shuffled: shuffled
+            )
         } catch is CancellationError {
             return
         } catch {

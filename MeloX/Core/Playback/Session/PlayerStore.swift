@@ -103,7 +103,9 @@ final class PlayerStore {
     }
 
     private var playbackQueue = PlaybackQueue()
-    private let shuffle = CloudShuffle()
+    private let shuffle = PlaybackShuffle()
+    @ObservationIgnored private var collectionRequest: UUID?
+    @ObservationIgnored private var collectionTask: Task<Void, Never>?
 
     var queue: [Song] { playbackQueue.songs }
     var currentIndex: Int { playbackQueue.currentIndex }
@@ -381,7 +383,6 @@ final class PlayerStore {
                 autoplayEnabled: isAutoplayEnabled,
                 autoMixEnabled: isAutoMixEnabled
             )
-        shuffle.cancel()
         isListenTogetherSessionActive = true
         listenTogetherPlayModeTouched = false
         repeatMode = .all
@@ -544,22 +545,13 @@ final class PlayerStore {
         sourceID: Int? = nil,
         startAt: TimeInterval = 0
     ) async {
-        shuffle.cancel()
-        var order: [Int]?
-        if let songs, !songs.isEmpty, isShuffled {
-            let index = songs.firstIndex { $0.id == song.id } ?? 0
-            do {
-                order = try await shuffle.order(for: songs.map(\.cloudShuffleID), keeping: index, client: api.client)
-            } catch is CancellationError { return }
-            catch { playbackQueue.setShuffleOrder(nil); updateQueueModeIndicator() }
-        }
-
         let formerQueueIDs = listenTogetherDisplaySongIDs
         recordCurrentPlayback()
         if songs != nil || !queue.contains(where: { $0.id == song.id }) { endPrivateRoaming() }
         isHeartModeActive = false
         if let songs, !songs.isEmpty {
             let index = songs.firstIndex(where: { $0.id == song.id }) ?? 0
+            let order = isShuffled ? shuffle.order(for: songs.map(\.id), keeping: index) : nil
             playbackQueue.replace(with: songs, startingAt: index, shuffleOrder: order)
             historySourceID = sourceID
         } else if let existingIndex = queue.firstIndex(where: { $0.id == song.id }) {
@@ -588,6 +580,96 @@ final class PlayerStore {
             shuffled: shuffled || isShuffled,
             activatesHeartMode: false
         )
+    }
+
+    /// Start the selected track from the visible page/local downloads. A
+    /// large collection must never gate local playback on fetching every page.
+    func playCollection(
+        ids: [Int], displayed: [Song], startingAt song: Song?,
+        sourceID: Int?, shuffled: Bool
+    ) async throws {
+        let request = UUID()
+        collectionRequest = request
+        let generation = loadGeneration
+        let cookie = settings.cookie
+        var collection = PagedPlayback(
+            ids: ids, displayed: displayed, downloaded: downloads.downloadedSongs,
+            selected: song, shuffle: (shuffled || isShuffled) ? shuffle : nil,
+            offline: api.isOffline
+        )
+        // A random first track may be outside the visible page. Fetch its
+        // metadata alone, falling back to known tracks if the request fails.
+        if let id = collection.missingStartID {
+            do {
+                collection.add(try await api.songDetails(ids: [id]))
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                guard collection.page() != nil else { throw error }
+            }
+        }
+        try Task.checkCancellation()
+        guard request == collectionRequest, generation == loadGeneration,
+              settings.cookie == cookie, let page = collection.page() else { return }
+
+        collectionTask?.cancel()
+        recordCurrentPlayback()
+        let changed = page.songs.map(\.id) != listenTogetherDisplaySongIDs
+        playbackQueue.replace(with: page.songs, startingAt: page.index, shuffleOrder: page.order)
+        updateQueueModeIndicator(preferred: .shuffle)
+        historySourceID = sourceID
+        endPrivateRoaming()
+        isHeartModeActive = false
+        hasRecordedCurrentStart = false
+        let revision = playbackQueue.revision
+        await loadCurrentSong(autoplay: true, reportsToRoom: true, queueChanged: changed)
+
+        guard request == collectionRequest, revision == playbackQueue.revision,
+              settings.cookie == cookie, !api.isOffline,
+              page.songs.count < collection.ids.count else { return }
+        collectionTask = Task(priority: .utility) { @MainActor [weak self] in
+            await self?.completeCollection(collection, page: page, cookie: cookie, revision: revision)
+        }
+    }
+
+    private func completeCollection(
+        _ initial: PagedPlayback, page: PagedPlayback.Page, cookie: String, revision: Int
+    ) async {
+        var collection = initial
+        var page = page
+        var revision = revision
+        let missing = collection.missingIDs
+        for offset in stride(from: 0, to: missing.count, by: 100) {
+            guard revision == playbackQueue.revision, cookie == settings.cookie,
+                  !Task.isCancelled else { return }
+            let ids = Array(missing.dropFirst(offset).prefix(100))
+            let details: [Song]
+            do {
+                details = try await api.songDetails(ids: ids)
+            } catch {
+                // Keep the playable queue even when a later page is unavailable.
+                return
+            }
+            guard revision == playbackQueue.revision, cookie == settings.cookie,
+                  !Task.isCancelled, !isAutoMixTransitioning else { return }
+            collection.add(details)
+            // Publish the next page promptly and coalesce the rest to avoid
+            // rebuilding a large queue for every network callback.
+            guard offset == 0 || offset + 100 >= missing.count else { continue }
+            let order = page.order ?? []
+            let played = order.prefix((order.firstIndex(of: currentIndex) ?? -1) + 1)
+            guard let updated = collection.page(
+                current: page.positions[currentIndex],
+                played: played.map { page.positions[$0] }
+            ), updated.songs.count > page.songs.count else { continue }
+            playbackQueue.replace(with: updated.songs, startingAt: updated.index, shuffleOrder: updated.order)
+            revision = playbackQueue.revision
+            page = updated
+            nowPlayingSession.updateQueue(index: currentIndex, count: queue.count)
+            persistSnapshot()
+            onListenTogetherQueueEdit?()
+            prepareAutoMixIfNeeded()
+        }
     }
 
     func startPrivateRoaming(with songs: [Song]) async {
@@ -654,18 +736,8 @@ final class PlayerStore {
         activatesHeartMode: Bool,
         privateRoaming: Bool = false
     ) async {
-        guard let first = songs.first else { return }
-        shuffle.cancel()
-        var order: [Int]?
-        if shuffled {
-            do {
-                order = try await shuffle.order(for: songs.map(\.cloudShuffleID), client: api.client)
-            } catch is CancellationError { return }
-            catch {
-                playbackIssue = PlaybackIssue(song: first, error: error)
-                return
-            }
-        }
+        guard !songs.isEmpty else { return }
+        let order = shuffled ? shuffle.order(for: songs.map(\.id)) : nil
         recordCurrentPlayback()
         let queueChanged = songs.map(\.id) != listenTogetherDisplaySongIDs
         playbackQueue.replace(with: songs, startingAt: order?.first ?? 0, shuffleOrder: order)
@@ -1138,31 +1210,7 @@ final class PlayerStore {
         if isListenTogetherSessionActive {
             listenTogetherPlayModeTouched = true
         }
-        if shuffle.isPending {
-            shuffle.cancel()
-            if !isShuffled { return }
-        }
-        if isShuffled {
-            applyShuffleOrder(nil)
-            return
-        }
-
-        let songs = queue
-        let index = currentIndex
-        Task {
-            do {
-                let order = try await shuffle.order(
-                    for: songs.map(\.cloudShuffleID),
-                    keeping: songs.indices.contains(index) ? index : nil,
-                    client: api.client
-                )
-                guard queue == songs, currentIndex == index, !isShuffled else { return }
-                applyShuffleOrder(order)
-            } catch is CancellationError { return }
-            catch {
-                if let currentSong { playbackIssue = PlaybackIssue(song: currentSong, error: error) }
-            }
-        }
+        applyShuffleOrder(isShuffled ? nil : shuffle.order(for: queue.map(\.id), keeping: currentIndex))
     }
 
     private func applyShuffleOrder(_ order: [Int]?) {
@@ -1241,7 +1289,6 @@ final class PlayerStore {
         reportsToRoom: Bool = false,
         queueChanged: Bool = false
     ) async {
-        shuffle.cancel()
         guard let song = playbackQueue.currentSong else { return }
         let formerSongID = currentSong?.id
         if song.id != formerSongID {
@@ -1946,7 +1993,7 @@ final class PlayerStore {
     private func recordCurrentPlaybackStartIfNeeded() {
         guard !hasRecordedCurrentStart, let currentSong else { return }
         hasRecordedCurrentStart = true
-        if isShuffled { shuffle.remember(currentSong.cloudShuffleID) }
+        if isShuffled { shuffle.remember(currentSong.id) }
         guard currentSong.id > 0, !currentSong.isPodcastProgram else { return }
         historyRecorder.recordRecentPlayback(
             song: currentSong,
@@ -2052,6 +2099,7 @@ final class PlayerStore {
     }
 
     private func prepareAutoMixIfNeeded() {
+        guard isAutoMixEnabled, isPlaying else { return }
         let nextSong = upcomingQueueIndices.first.flatMap {
             queue.indices.contains($0)
                 ? queue[$0]
@@ -2154,7 +2202,7 @@ final class PlayerStore {
         generation: Int
     ) {
         audioAvailabilityTask?.cancel()
-        guard song.id > 0 else {
+        guard song.id > 0, !downloads.contains(songID: song.id) else {
             currentSongAudioAvailability = song.audioAvailability
             isResolvingCurrentSongAudioAvailability = false
             return

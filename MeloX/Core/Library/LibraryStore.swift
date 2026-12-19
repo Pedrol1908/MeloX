@@ -41,7 +41,7 @@ final class LibraryStore {
     private var refreshingCookie: String?
 
     @ObservationIgnored
-    private var favoriteSongIDs: [Int] = []
+    private(set) var favoriteSongIDs: [Int] = []
 
     private var favoriteSongIDSet: Set<Int> = []
     private var favoriteStatusCookie: String?
@@ -402,26 +402,6 @@ final class LibraryStore {
             await loadMoreFavoriteSongs()
             guard favoriteSongsNextOffset > previousOffset else { return }
         }
-    }
-
-    func favoriteSongsForPlayback() async throws -> [Song] {
-        if let favoriteSongPageLoadTask {
-            await favoriteSongPageLoadTask.value
-        }
-
-        let requestedIDs = favoriteSongIDs
-        let songs = try await api.songDetailsCollection(
-            ids: requestedIDs,
-            prefetched: favoriteSongs
-        )
-        try Task.checkCancellation()
-
-        if favoriteSongIDs == requestedIDs {
-            favoriteSongs = songs
-            favoriteSongsNextOffset = requestedIDs.count
-            favoriteSongsLoadMoreError = nil
-        }
-        return songs
     }
 
     private func loadFavoriteSongsPage(

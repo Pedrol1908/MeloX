@@ -74,7 +74,9 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
         itemIdentifier = identifier
         self.source = source
         wantsPlayback = autoplay
-        initialSeek = max(startAt, 0)
+        // A fresh decoder already starts at zero. Seeking there again
+        // flushes its initial buffer and can reopen a streaming source.
+        initialSeek = startAt > 0 ? startAt : nil
         isSeeking = true
         transition(to: .loading)
         let format = await AudioPlaybackFormat.load(from: source.url)

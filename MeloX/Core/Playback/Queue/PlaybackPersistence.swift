@@ -1,6 +1,6 @@
 import Foundation
 
-struct PlaybackSnapshot: Codable {
+nonisolated struct PlaybackSnapshot: Codable, Sendable {
     let queue: [Song]
     let currentIndex: Int
     let progress: TimeInterval
@@ -23,22 +23,43 @@ final class PlaybackPersistence {
     }
 
     private let defaults: UserDefaults
+    private var revision = 0
+    private var pending: PlaybackSnapshot?
+    private var writeTask: Task<Void, Never>?
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
     }
 
     func load() -> PlaybackSnapshot? {
+        if let pending { return pending }
         guard let data = defaults.data(forKey: Key.snapshot) else { return nil }
         return try? JSONDecoder().decode(PlaybackSnapshot.self, from: data)
     }
 
     func save(_ snapshot: PlaybackSnapshot) {
-        guard let data = try? JSONEncoder().encode(snapshot) else { return }
-        defaults.set(data, forKey: Key.snapshot)
+        revision &+= 1
+        pending = snapshot
+        guard writeTask == nil else { return }
+        writeTask = Task { [weak self] in
+            while let snapshot = self?.pending {
+                let version = self?.revision
+                let data = await Task.detached(priority: .utility) {
+                    try? JSONEncoder().encode(snapshot)
+                }.value
+                guard !Task.isCancelled, let self else { return }
+                guard version == self.revision else { continue }
+                if let data { self.defaults.set(data, forKey: Key.snapshot) }
+                self.pending = nil
+            }
+            self?.writeTask = nil
+        }
     }
 
     func clear() {
+        writeTask?.cancel()
+        writeTask = nil
+        pending = nil
         defaults.removeObject(forKey: Key.snapshot)
     }
 }
