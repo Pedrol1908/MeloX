@@ -2,12 +2,21 @@ import Foundation
 import MelismaKit
 
 extension LyricsDocument {
-    init(lines: [LyricLine], duration: TimeInterval) {
+    init(lines: [LyricLine], duration: TimeInterval, interludes: [LyricInterlude]) {
+        // LRC durations often extend to the next line. Only shorten a row if
+        // the host detected an actual gap. Keep authored word ends intact.
+        let gapStarts = Dictionary(
+            interludes.map { ($0.followingLyricID, $0.startTime) },
+            uniquingKeysWith: max
+        )
         let groups = lines.enumerated().map { index, line in
             let nextStart = index + 1 < lines.count ? lines[index + 1].time : duration
             func makeLine(_ lyric: LyricLine, background: Bool = false) -> MelismaKit.LyricLine {
-                let end = max(lyric.time + 0.01, lyric.duration.map { lyric.time + $0 } ?? nextStart,
-                              lyric.syllables.last?.endTime ?? 0)
+                var end = lyric.duration.map { lyric.time + $0 } ?? nextStart
+                if !background, index + 1 < lines.count, let gap = gapStarts[lines[index + 1].id] {
+                    end = min(end, gap)
+                }
+                end = max(lyric.time + 0.01, end, lyric.syllables.map(\.endTime).max() ?? 0)
                 let range = LyricRange(lyric.time, end)
                 let words = lyric.syllables.enumerated().map { i, word in
                     LyricWord(id: String(i), text: word.text, range: LyricRange(word.startTime, word.endTime))

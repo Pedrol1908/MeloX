@@ -14,6 +14,8 @@ struct FloatingLyricsPresentation: Equatable {
     let showsTranslation: Bool
     let backgroundOpacity: Double
     let fontScale: Double
+    var interlude: LyricInterlude?
+    var fontWeight: LyricsFontWeight = .heavy
 }
 
 struct FloatingLyricsContentView: View {
@@ -165,12 +167,18 @@ struct FloatingLyricsContentView: View {
 
     @ViewBuilder
     private var currentLyric: some View {
-        if let line = presentation.currentLine {
+        if let gap = presentation.interlude {
+            FloatingInterludeDots(
+                interlude: gap, time: presentation.playbackTime, diameter: 18 * presentation.fontScale
+            )
+            .frame(height: 52 * presentation.fontScale)
+        } else if let line = presentation.currentLine {
             SynchronizedLyricText(
                 line: line,
                 isPlaybackLine: true,
                 usesPseudoTiming: presentation.usesPseudoTiming,
                 fontSize: 46 * presentation.fontScale,
+                fontWeight: presentation.fontWeight,
                 fontScale: presentation.fontScale,
                 primaryColor: .white,
                 showsTranslation: presentation.showsTranslation,

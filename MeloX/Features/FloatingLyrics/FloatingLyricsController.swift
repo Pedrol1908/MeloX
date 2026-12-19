@@ -359,9 +359,7 @@ final class FloatingLyricsController: NSObject {
         let lyrics = lyricsStore.songID == song.id
             ? lyricsStore.lyrics
             : []
-        let hasSyllableSyncedLyrics = lyrics.contains(
-            where: \.isSyllableSynced
-        )
+        let hasSyllableSyncedLyrics = !lyrics.isEmpty && lyricsStore.hasWordTiming
         let playbackTime = player.estimatedProgress()
             + settings.effectiveLyricsAdvanceTime(
                 hasSyllableSyncedLyrics:
@@ -374,10 +372,21 @@ final class FloatingLyricsController: NSObject {
         let currentIndex = position.highlightedLyricID.flatMap { lyricID in
             lyrics.firstIndex(where: { $0.id == lyricID })
         }
-        let currentLine = currentIndex.map { lyrics[$0] }
+        let gap: LyricInterlude?
+        if !lyrics.isEmpty, let policy = settings.lyricsInterlude.detectionPolicy {
+            gap = LyricInterludeTimeline.interludes(
+                from: lyricsStore.interludeCandidates, detectionPolicy: policy
+            ).first { $0.startTime <= playbackTime && playbackTime < $0.countdownEndTime }
+        } else {
+            gap = nil
+        }
+        let currentLine = gap == nil ? currentIndex.map { lyrics[$0] } : nil
         let upcomingLines: [LyricLine]
         if settings.floatingLyrics.showsNextLine {
-            let firstUpcomingIndex = currentIndex.map {
+            let following = gap.flatMap { interlude in
+                lyrics.firstIndex { $0.id == interlude.followingLyricID }
+            }
+            let firstUpcomingIndex = following ?? currentIndex.map {
                 lyrics.index(after: $0)
             } ?? lyrics.startIndex
             upcomingLines = firstUpcomingIndex < lyrics.endIndex
@@ -413,7 +422,9 @@ final class FloatingLyricsController: NSObject {
             showsTranslation: settings.lyricsTranslationEnabled
                 && settings.floatingLyrics.showsTranslation,
             backgroundOpacity: settings.floatingLyrics.backgroundOpacity,
-            fontScale: settings.floatingLyrics.fontScale
+            fontScale: settings.floatingLyrics.fontScale,
+            interlude: gap,
+            fontWeight: settings.appleMusicLyricsMotionProfile == nil ? settings.lyricsFontWeight : .heavy
         )
     }
 }

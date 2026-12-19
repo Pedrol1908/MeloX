@@ -91,6 +91,14 @@ final class LyricsInterludePreferences {
         )
     }
 
+    var detectionPolicy: LyricInterludeDetectionPolicy? {
+        switch mode {
+        case .hidden: nil
+        case .preciseTiming: .preciseTiming
+        case .automatic: .automatic(minimumInferredGapDuration: minimumInferredGapDuration)
+        }
+    }
+
     func reset() {
         mode = Self.defaultMode
         minimumInferredGapDuration =

@@ -19,6 +19,11 @@ struct MelismaLyricsSurface {
         var lines: [LyricLine] = []
         var hasWordTiming = false
         var duration: TimeInterval = 0
+        #if os(iOS)
+        var interludePolicy: LyricInterludeDetectionPolicy?
+        #else
+        var countdownEnabled = true
+        #endif
         var seekRevision: Int?
         var lyricTapRevision: Int?
         var advance: Double = 0
@@ -49,7 +54,6 @@ struct MelismaLyricsSurface {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    #if os(iOS)
     private static func melismaFontWeight(for weight: LyricsFontWeight) -> Double {
         switch weight {
         case .light: -0.2
@@ -60,7 +64,6 @@ struct MelismaLyricsSurface {
         case .heavy: 0.8
         }
     }
-    #endif
 
     @MainActor private func update(_ view: LyricsView, state: Coordinator) {
         let becameVisible = active && !view.automaticDisplayUpdates
@@ -73,6 +76,12 @@ struct MelismaLyricsSurface {
         }
         var config = LyricsConfiguration()
         let profile = settings.appleMusicLyricsMotionProfile
+        config.fontName = LyricsConfiguration.systemFontName
+        config.fontNameCJK = "PingFang SC"
+        config.translationFontName = LyricsConfiguration.systemFontName
+        config.fontWeight = Self.melismaFontWeight(for: profile == nil ? settings.lyricsFontWeight : .heavy)
+        config.translationFontWeight = 0.2
+        config.motion.focusInterludeSlot = true
         #if os(iOS)
         // The player already applies the lyric advance to the playback clock.
         // Follow the authored intervals and release each voice when it ends,
@@ -85,14 +94,11 @@ struct MelismaLyricsSurface {
         config.horizontalPadding = horizontalPadding
         config.lineWrapping = .automatic
         config.tapHighlight = true
-        config.fontSize = max(20, (settings.effectiveAppleMusicLyricsPrimaryFontSize * 0.92).rounded())
-        config.fontWeight = profile != nil ? 0.6 : Self.melismaFontWeight(for: settings.lyricsFontWeight)
-        config.translationFontWeight = 0.55
+        config.fontSize = settings.effectiveAppleMusicLyricsPrimaryFontSize
         // Match Apple Music's ~15pt interlude dots (rendered diameter is
         // `fontSize * 0.3 * interludeDotScale * 0.7`) and promote mid-song
         // interludes into the top focus slot.
         config.interludeDotScale = 2.25
-        config.motion.focusInterludeSlot = true
         config.alignAnchor = .top
         config.alignPosition = 0.075
         config.springDuration = 0.50
@@ -108,6 +114,8 @@ struct MelismaLyricsSurface {
         config.motion.blurTransition = 0.40
         #else
         config.fontSize = settings.lyricsFontSize
+        config.interludeDotScale = 1.95
+        config.preserveCompletedHighlight = false
         config.motion.blurRadius = profile?.nonFocusedBlurRadius ?? settings.lyricsBlurIntensity
         config.motion.maximumBlurRadius = profile?.maximumNonFocusedBlurRadius ?? (2 * settings.lyricsBlurIntensity)
         config.motion.blurTransition = profile?.focusBlurTransitionDuration ?? 0.12
@@ -119,22 +127,15 @@ struct MelismaLyricsSurface {
         config.scale = !reduceMotion
         config.blur = allowsBlur && !reduceMotion && config.motion.blurRadius > 0
         config.glow = settings.lyricsGlowEnabled && !reduceMotion
-        #if os(iOS)
-        config.translationFontSize = config.fontSize * min(settings.lyricsTranslationFontScale * 0.89, 0.58)
-        #else
-        config.translationFontSize = config.fontSize * settings.lyricsTranslationFontScale
-        #endif
+        // Preserve user-selected sizes and opacity in custom mode. In the
+        // preset, keep the translation subordinate to the sung line.
+        config.translationFontSize = config.fontSize * (profile == nil ? settings.lyricsTranslationFontScale : 0.60)
+        let translationOpacity = profile == nil ? settings.lyricsTranslationOpacity : 0.42
         config.palette.mainActive = ink(1)
-        #if os(iOS)
-        config.palette.mainInactive = ink(0.26)
-        config.palette.lineTimingInactive = ink(0.26)
-        config.palette.translation = ink(0.26)
-        #else
-        config.palette.mainInactive = ink(0.58)
-        config.palette.lineTimingInactive = ink(0.58)
-        config.palette.translation = ink(settings.lyricsTranslationOpacity)
-        #endif
-        config.palette.lineTimingSubInactive = ink(0.56)
+        config.palette.mainInactive = ink(0.34)
+        config.palette.lineTimingInactive = config.palette.mainInactive
+        config.palette.translation = ink(translationOpacity)
+        config.palette.lineTimingSubInactive = config.palette.translation
         config.palette.backgroundActive = ink(0.86)
         config.palette.backgroundInactive = ink(0.55)
         config.palette.backgroundKaraoke = ink(0.9)
@@ -214,10 +215,24 @@ struct MelismaLyricsSurface {
         // unscale/expand and snap back.
         let playing = player.isPlaying || (player.isLoading && state.lyricTapRevision == player.seekRevision)
         let duration = Double(player.currentSong?.durationMS ?? 0) / 1000
-        if changed || state.duration != duration {
+        #if os(iOS)
+        let policy = settings.lyricsInterlude.detectionPolicy
+        let policyChanged = state.interludePolicy != policy
+        state.interludePolicy = policy
+        #else
+        let policyChanged = state.countdownEnabled != settings.lyricsInterludeCountdownEnabled
+        state.countdownEnabled = settings.lyricsInterludeCountdownEnabled
+        #endif
+        if changed || policyChanged || state.duration != duration {
             state.lines = lines
             state.duration = duration
-            view.install(document: LyricsDocument(lines: lines, duration: duration), time: time, playing: playing)
+            #if os(iOS)
+            let gaps = policy.map { LyricInterludeTimeline.interludes(in: lines, detectionPolicy: $0) } ?? []
+            #else
+            let gaps = state.countdownEnabled ? LyricInterludeTimeline.interludes(in: lines) : []
+            #endif
+            let document = LyricsDocument(lines: lines, duration: duration, interludes: gaps)
+            view.install(document: document, time: time, playing: playing)
             if !playing && !view.bounds.isEmpty {
                 _ = view.synchronize(time: time, playing: false, seek: true, motion: .immediate)
                 view.render(at: CACurrentMediaTime())

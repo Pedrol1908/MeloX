@@ -1286,22 +1286,8 @@ struct AppleMusicLyricsView: View {
             : .bold
     }
 
-    private var interludeDetectionPolicy: LyricInterludeDetectionPolicy? {
-        switch settings.lyricsInterlude.mode {
-        case .hidden:
-            nil
-        case .preciseTiming:
-            .preciseTiming
-        case .automatic:
-            .automatic(
-                minimumInferredGapDuration:
-                    settings.lyricsInterlude.minimumInferredGapDuration
-            )
-        }
-    }
-
     private var interludes: [LyricInterlude] {
-        guard let interludeDetectionPolicy else { return [] }
+        guard let interludeDetectionPolicy = settings.lyricsInterlude.detectionPolicy else { return [] }
         return LyricInterludeTimeline.interludes(
             from: interludeCandidates,
             detectionPolicy: interludeDetectionPolicy

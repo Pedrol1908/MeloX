@@ -5,7 +5,14 @@ import Observation
 @Observable
 final class LyricsStore {
     private(set) var songID: Int?
-    private(set) var lyrics: [LyricLine] = []
+    private(set) var lyrics: [LyricLine] = [] {
+        didSet {
+            interludeCandidates = LyricInterludeTimeline.candidates(in: lyrics)
+            hasWordTiming = lyrics.contains(where: \.isSyllableSynced)
+        }
+    }
+    private(set) var hasWordTiming = false
+    private(set) var interludeCandidates: [LyricInterlude] = []
     private(set) var plainText: String?
     private(set) var source: LyricSource?
     private(set) var isLoading = false
