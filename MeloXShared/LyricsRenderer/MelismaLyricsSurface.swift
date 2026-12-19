@@ -77,7 +77,13 @@ struct MelismaLyricsSurface {
         var config = LyricsConfiguration()
         let profile = settings.appleMusicLyricsMotionProfile
         config.fontName = LyricsConfiguration.systemFontName
+        #if os(iOS)
+        // Melisma positions each run using its font's ascent. Keep the same
+        // baseline for Latin and CJK and let Core Text supply missing glyphs.
+        config.fontNameCJK = nil
+        #else
         config.fontNameCJK = "PingFang SC"
+        #endif
         config.translationFontName = LyricsConfiguration.systemFontName
         config.fontWeight = Self.melismaFontWeight(for: profile == nil ? settings.lyricsFontWeight : .heavy)
         config.translationFontWeight = 0.2
