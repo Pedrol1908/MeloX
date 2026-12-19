@@ -215,6 +215,7 @@ jobs:
       - select_run
       - build
     if: >-
+      !github.event.repository.fork &&
       needs.select_run.outputs.should_build == 'true' &&
       needs.build.result == 'success' &&
       !startsWith(github.ref, 'refs/tags/v') &&
@@ -514,6 +515,7 @@ jobs:
       - build
       - release
     if: >-
+      !github.event.repository.fork &&
       startsWith(github.ref, 'refs/tags/v') &&
       needs.build.result == 'success' &&
       needs.release.result == 'success'
