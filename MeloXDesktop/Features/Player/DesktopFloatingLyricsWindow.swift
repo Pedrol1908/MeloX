@@ -8,13 +8,25 @@ struct DesktopFloatingLyricsWindow: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @State private var isHovered = false
     @State private var playbackProgress: TimeInterval = 0
+    @State private var gaps: [LyricInterlude] = []
+    @State private var hasWordTiming = false
+
+    private var playbackTime: TimeInterval {
+        playbackProgress + model.settings.effectiveLyricsAdvanceTime(hasSyllableSyncedLyrics: hasWordTiming)
+    }
+
+    private var activeGap: LyricInterlude? {
+        guard model.settings.lyricsInterludeCountdownEnabled else { return nil }
+        return gaps.first { $0.startTime <= playbackTime && playbackTime < $0.countdownEndTime }
+    }
+
     @State private var minimumContentHeight = DesktopFloatingLyricsWindowMetrics.minimumHeight
     private let chromeInset: CGFloat = 10
     private let controlSize: CGFloat = 24
 
     private var position: LyricPlaybackPosition {
         LyricPlaybackTimeline.position(
-            at: playbackProgress,
+            at: playbackTime,
             in: model.lyrics.lyrics
         )
     }
@@ -25,7 +37,7 @@ struct DesktopFloatingLyricsWindow: View {
     }
 
     private var currentLine: LyricLine? {
-        currentIndex.map { model.lyrics.lyrics[$0] }
+        activeGap == nil ? currentIndex.map { model.lyrics.lyrics[$0] } : nil
     }
 
     private var fontScale: CGFloat {
@@ -114,7 +126,11 @@ struct DesktopFloatingLyricsWindow: View {
                 }
                 .frame(maxHeight: .infinity)
 
-            DesktopFloatingLyricsDragSurface(isPositionLocked: preferences.isPositionLocked)
+            DesktopFloatingLyricsDragSurface(
+                isPositionLocked: preferences.isPositionLocked,
+                cornerRadius: CGFloat(preferences.cornerRadius),
+                isHovered: isHovered
+            )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityHidden(true)
 
@@ -127,6 +143,10 @@ struct DesktopFloatingLyricsWindow: View {
         // SwiftUI observation never sees `PlayerStore.progress` mutate when
         // this window is the only observer. Mirror the published sample into
         // a local state so the current line advances with the engine clock.
+        .onChange(of: model.lyrics.lyrics, initial: true) { _, lines in
+            gaps = LyricInterludeTimeline.interludes(in: lines)
+            hasWordTiming = lines.contains(where: \.isSyllableSynced)
+        }
         .onChange(of: model.player.progress, initial: true) { _, _ in
             playbackProgress = model.player.estimatedProgress()
         }
@@ -164,23 +184,30 @@ struct DesktopFloatingLyricsWindow: View {
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: frameAlignment)
             }
-            Text(verbatim: currentLine?.text ?? placeholder)
-                .font(
-                    .system(
-                        size: 26 * fontScale,
-                        weight: preferences.fontWeight.swiftUIWeight
+            if let gap = activeGap {
+                FloatingInterludeDots(interlude: gap, time: playbackTime, diameter: 10 * fontScale)
+                    .foregroundStyle(primaryTextColor.opacity(preferences.textOpacity))
+                    .frame(maxWidth: .infinity, minHeight: 32 * fontScale, alignment: frameAlignment)
+                    .shadow(color: textShadowColor, radius: textShadowRadius, y: textShadowOffset)
+            } else {
+                Text(verbatim: currentLine?.text ?? placeholder)
+                    .font(
+                        .system(
+                            size: 26 * fontScale,
+                            weight: preferences.fontWeight.swiftUIWeight
+                        )
                     )
-                )
-                .foregroundStyle(primaryTextColor.opacity(preferences.textOpacity))
-                .lineLimit(2)
-                .multilineTextAlignment(textAlignment)
-                .frame(maxWidth: .infinity, alignment: frameAlignment)
-                .shadow(
-                    color: textShadowColor,
-                    radius: textShadowRadius,
-                    y: textShadowOffset
-                )
-                .contentTransition(.numericText())
+                    .foregroundStyle(primaryTextColor.opacity(preferences.textOpacity))
+                    .lineLimit(2)
+                    .multilineTextAlignment(textAlignment)
+                    .frame(maxWidth: .infinity, alignment: frameAlignment)
+                    .shadow(
+                        color: textShadowColor,
+                        radius: textShadowRadius,
+                        y: textShadowOffset
+                    )
+                    .contentTransition(.numericText())
+            }
 
             if model.settings.floatingLyrics.showsTranslation,
                let translation = currentLine?.translation,

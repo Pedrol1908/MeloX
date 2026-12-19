@@ -185,23 +185,31 @@ private extension NSRect {
 /// background dragging. Handle native dragging over the full lyrics rectangle.
 struct DesktopFloatingLyricsDragSurface: NSViewRepresentable {
     let isPositionLocked: Bool
+    let cornerRadius: CGFloat
+    let isHovered: Bool
     func makeNSView(context: Context) -> DesktopFloatingLyricsDragView {
         let view = DesktopFloatingLyricsDragView()
-        view.isPositionLocked = isPositionLocked
+        updateNSView(view, context: context)
         return view
     }
     func updateNSView(_ view: DesktopFloatingLyricsDragView, context: Context) {
         view.isPositionLocked = isPositionLocked
+        view.dragRadius = isHovered && !isPositionLocked ? cornerRadius : nil
     }
 }
 
 final class DesktopFloatingLyricsDragView: NSView {
     var isPositionLocked = false
     override var mouseDownCanMoveWindow: Bool { false }
+    var dragRadius: CGFloat? {
+        didSet { if dragRadius != oldValue { needsDisplay = true } }
+    }
     override func draw(_ dirtyRect: NSRect) {
-        // A nearly transparent fill lets the window server hit-test empty space.
+        // The panel timer detects hover even on fully transparent pixels.
+        // Only add a hit surface inside the rounded panel while dragging is possible.
+        guard let dragRadius else { return }
         NSColor.black.withAlphaComponent(0.01).setFill()
-        dirtyRect.fill()
+        NSBezierPath(roundedRect: bounds, xRadius: dragRadius, yRadius: dragRadius).fill()
     }
     override func mouseDown(with event: NSEvent) {
         guard !isPositionLocked else { return }
