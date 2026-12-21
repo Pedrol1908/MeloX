@@ -44,6 +44,14 @@ extension PlayerStore {
     var isPlayingLocalFile: Bool { isUsingDownloadedSource && currentPlaybackSource?.url.isFileURL == true }
 }
 """)
+for call, event in [
+    ("return prepared.source", "reusedURL"),
+    ("self.preparedStream = PreparedStream(", "readyURL"),
+    ("private func handlePlaybackEnded() async {", "ended"),
+    ("self.isPlaying = true\n                self.isLoading = false", "playing")
+]:
+    mark = 'ListeningPreviewProbe.marks.append(("' + event + '", Date()))'
+    replace(session, call, (call + "\n        " + mark) if call.endswith("{") else mark + "\n                " + call)
 replace("MeloX/Core/Playback/Engine/AudioPlaybackEngine.swift",
         "_ = await activeDeck.load(source, startAt: target, autoplay: autoplay)",
         """ListeningPreviewProbe.marks.append(("sessionActive", Date()))
@@ -69,6 +77,7 @@ replace("MeloX/Core/Networking/NeteaseDirectClient.swift",
         if uri == "/api/song/enhance/player/url/v1",
            let id = [1111, 1112, 1113].first(where: { data["ids"] as? String == "[\($0)]" }) {
             precondition(timeoutInterval == 5)
+            ListeningPreviewProbe.marks.append(("lookup\(id)", Date()))
             return try await send(url: URL(string: "http://127.0.0.1:8916/resolve/\(id)")!,
                                   form: [:], cookieHeaderOverride: "", timeoutInterval: timeoutInterval)
         }
@@ -77,6 +86,9 @@ replace("MeloX/Core/Networking/NeteaseDirectClient.swift",
 s=s.replace("    private func securePlaybackURL(from source: String) -> URL? {",
             '''    private func securePlaybackURL(from source: String) -> URL? {
         if source.hasPrefix("http://127.0.0.1:8916/") { return URL(string: source) }''')
+# Keep simulated failures on loopback instead of contacting the public fallback URL.
+s=s.replace("            // YesPlayMusic 在未登录时使用网易云官方外链。",
+            "            if [1111, 1112, 1113].contains(id) { throw error }\n            // YesPlayMusic 在未登录时使用网易云官方外链。")
 a=s.index("    func downloadSource(")
 b=s.index("    private func requestDownloadSource(",a)
 s=s[:a]+'''    func downloadSource(for song: Song, quality: MusicQuality) async throws -> PlaybackSource {
@@ -135,6 +147,7 @@ import re
 r = Path("build/probe/report.txt").read_text()
 for name in ("scrub", "queue", "playlist", "suggestions", "results"):
     assert Path(f"build/probe/{name}.png").stat().st_size > 10000
+assert Path("build/probe/suggestions.png").read_bytes() != Path("build/probe/results.png").read_bytes()
 assert "Progress before release 36" in r
 for i in (1, 2):
     assert f"Recorded play {i}, downloading false, local false" in r
@@ -143,6 +156,7 @@ for i in (1, 2):
 assert "Recorded play 3, downloading true" in r and "Local file true" in r
 assert "DONE" in r and "Playback error" not in r
 assert "Online first true" in r and "Auto advance true" in r
+assert re.search(r"lookup1112 .*readyURL .*ended .*reusedURL ", r)
 for name in ("Online", "Next"):
     assert float(re.search(rf"{name} progress ([0-9.]+)", r)[1]) > 0.15
 requests = Path("build/probe/http.log").read_text().splitlines()

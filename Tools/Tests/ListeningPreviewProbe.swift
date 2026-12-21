@@ -87,6 +87,7 @@ struct ListeningPreviewProbe: View {
 
     private func checkOnlinePlayback() async {
         let items = [1111, 1112].map { Song(id: $0, name: "Stream \($0)", artists: [], durationMS: 6000) }
+        Self.marks = []
         let start = Date()
         await player.play(items[0], in: items)
         log("Online first \(player.currentSong?.id == 1111 && player.isPlaying && !player.isPlayingLocalFile), start ms \(Int(Date().timeIntervalSince(start)*1000))")
@@ -97,6 +98,7 @@ struct ListeningPreviewProbe: View {
             try? await Task.sleep(for: .milliseconds(100))
         }
         log("Auto advance \(player.currentSong?.id == 1112 && player.isPlaying && !player.isPlayingLocalFile)")
+        logTiming(start)
         try? await Task.sleep(for: .milliseconds(800))
         log("Next progress \(player.estimatedProgress())")
         if player.isPlaying { player.togglePlayback() }
@@ -104,6 +106,7 @@ struct ListeningPreviewProbe: View {
 
     private func checkStallRecovery() async {
         let item = Song(id: 1113, name: "Stalled stream", artists: [], durationMS: 6000)
+        Self.marks = []
         let start = Date()
         await player.play(item, in: [item])
         for _ in 0..<80 {
@@ -112,6 +115,7 @@ struct ListeningPreviewProbe: View {
         }
         let recovered = player.currentSong?.id == item.id && player.isPlaying && !player.isPlayingLocalFile
         log("Stalled stream recovered \(recovered), start ms \(Int(Date().timeIntervalSince(start)*1000))")
+        logTiming(start)
         try? await Task.sleep(for: .milliseconds(800))
         log("Recovery progress \(player.estimatedProgress())")
         if player.isPlaying { player.togglePlayback() }
@@ -140,6 +144,14 @@ struct ListeningPreviewProbe: View {
 
     static var marks: [(String, Date)] = []
 
+    private func logTiming(_ start: Date) {
+        let times = Self.marks.map { name, date in
+            "\(name) \(Int(date.timeIntervalSince(start) * 1000))ms"
+        }
+        log("Stages " + times.joined(separator: ", "))
+        log("Track \(player.currentSong?.id ?? 0), loading \(player.isLoading), playing \(player.isPlaying), error \(player.playbackIssue != nil)")
+    }
+
     private func capture(_ name: String) async {
         try? await Task.sleep(for: .seconds(2.2))
         log("Capture \(name)")
@@ -148,10 +160,12 @@ struct ListeningPreviewProbe: View {
 
     static func waitForCapture(_ name: String) async {
         let marker = URL.documentsDirectory.appending(path: name + ".done")
-        for _ in 0..<300 {
+        // A busy simulator host can take more than 30s for a screenshot.
+        for _ in 0..<2400 {
             if FileManager.default.fileExists(atPath: marker.path) || Task.isCancelled { return }
             try? await Task.sleep(for: .milliseconds(100))
         }
+        fatalError("Host did not acknowledge screenshot \(name)")
     }
 
     private func log(_ message: String) {

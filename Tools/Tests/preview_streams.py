@@ -4,12 +4,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 from threading import Lock
-from time import sleep
+from time import monotonic, sleep
 
 audio = Path("vendor/AudioStreaming/Tests/AudioStreamingTests/Fixtures/cbr.mp3").read_bytes()
 sample = Path("build/fixtures/fixture.wav").read_bytes()
 requests = Counter()
 log_lock = Lock()
+started = monotonic()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -17,6 +18,8 @@ class Handler(BaseHTTPRequestHandler):
         # Multiple connections can overlap at the track boundary.
         with log_lock:
             print(f"{self.path} {kind}", flush=True)
+            with Path("build/probe/timing.log").open("a") as times:
+                print(f"{monotonic() - started:.3f} {self.path} {kind}", file=times)
             requests[self.path] += 1
             return requests[self.path]
 

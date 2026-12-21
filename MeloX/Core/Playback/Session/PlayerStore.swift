@@ -250,8 +250,16 @@ final class PlayerStore {
     @ObservationIgnored
     private var currentPlaybackSource: PlaybackSource?
 
-    @ObservationIgnored private var nextFileRead: Task<Void, Never>?
+    @ObservationIgnored private var nextPreparation: Task<Void, Never>?
     @ObservationIgnored private var prefetchedSongID: Int?
+    private struct PreparedStream {
+        let id: Int
+        let quality: MusicQuality
+        let cookie: String
+        let source: PlaybackSource
+        let created = ContinuousClock.now
+    }
+    @ObservationIgnored private var preparedStream: PreparedStream?
 
     @ObservationIgnored
     private var isLoadingAutoplayRecommendations = false
@@ -1393,6 +1401,10 @@ final class PlayerStore {
         cachedDetailedSong: Song?,
         generation: Int
     ) async throws -> PlaybackSource {
+        // Consume at most once. A retry must get a fresh address, and we
+        // never wait for unfinished lookups or prefer them over local audio.
+        let prepared = preparedStream
+        preparedStream = nil
         let attempts = 3
         var lastError: Error?
         for attempt in 0..<attempts {
@@ -1408,6 +1420,12 @@ final class PlayerStore {
                     return downloadedSource
                 }
                 isUsingDownloadedSource = false
+                if attempt == 0, let prepared, prepared.id == song.id,
+                   prepared.quality == api.playbackQuality,
+                   prepared.cookie == settings.cookie,
+                   prepared.created.duration(to: ContinuousClock.now) < .seconds(30) {
+                    return prepared.source
+                }
                 // A playlist or search result can already include quality
                 // availability. Skip requests for known unavailable variants.
                 return try await api.playbackSource(for: cachedDetailedSong ?? song)
@@ -1567,8 +1585,10 @@ final class PlayerStore {
             self.updateNowPlayingState()
         }
         engine.onPlaybackEnded = { [weak self] in
+            guard let generation = self?.loadGeneration else { return }
             Task { @MainActor in
-                await self?.handlePlaybackEnded()
+                guard let self, self.loadGeneration == generation else { return }
+                await self.handlePlaybackEnded()
             }
         }
         engine.onFailure = { [weak self] error in
@@ -1648,7 +1668,7 @@ final class PlayerStore {
         let second = Int(measuredProgress)
         if second != lastPersistedSecond {
             lastPersistedSecond = second
-            prefetchNextDownloadIfNeeded()
+            prepareNextTrackIfNeeded()
             persistSnapshot()
         }
         prepareAutoMixIfNeeded()
@@ -2103,23 +2123,38 @@ final class PlayerStore {
         }
     }
 
-    private func prefetchNextDownloadIfNeeded() {
+    private func prepareNextTrackIfNeeded() {
         guard isPlaying, !isAutoMixEnabled, repeatMode != .one,
               currentSong?.isPodcastProgram == false,
               duration > progress, duration - progress <= 12,
               let index = playbackQueue.nextIndex(wraps: repeatMode == .all),
               queue.indices.contains(index) else { return }
         let next = queue[index]
-        guard !next.isPodcastProgram, next.id != prefetchedSongID,
-              let url = downloads.downloadedFileURL(songID: next.id), url.isFileURL else { return }
+        guard !next.isPodcastProgram, next.id != prefetchedSongID else { return }
+        nextPreparation?.cancel()
+        preparedStream = nil
         prefetchedSongID = next.id
-        nextFileRead?.cancel()
-        nextFileRead = Task.detached(priority: .utility) {
-            // Prime the OS file cache only. No network, decoder, play count
-            // or retained audio buffer, and a missing file is harmless.
-            guard !Task.isCancelled, let file = try? FileHandle(forReadingFrom: url) else { return }
-            defer { try? file.close() }
-            if !Task.isCancelled { _ = try? file.read(upToCount: 256 * 1024) }
+        if let url = downloads.downloadedFileURL(songID: next.id), url.isFileURL {
+            nextPreparation = Task.detached(priority: .utility) {
+                guard !Task.isCancelled, let file = try? FileHandle(forReadingFrom: url) else { return }
+                defer { try? file.close() }
+                if !Task.isCancelled { _ = try? file.read(upToCount: 256 * 1024) }
+            }
+            return
+        }
+
+        // Resolve only the next URL while the outgoing stream still plays.
+        // This must not start another audio connection, decoder or play count.
+        guard currentPlaybackSource?.url.isFileURL == false, !api.isOffline,
+              currentSong?.musicSource == nil, next.musicSource == nil,
+              next.id > 0, next.id != currentSong?.id else { return }
+        let quality = api.playbackQuality
+        let cookie = settings.cookie
+        nextPreparation = Task(priority: .utility) { @MainActor [weak self, api] in
+            guard !Task.isCancelled, let source = try? await api.playbackSource(for: next),
+                  !Task.isCancelled, let self, self.prefetchedSongID == next.id,
+                  self.settings.cookie == cookie, api.playbackQuality == quality else { return }
+            self.preparedStream = PreparedStream(id: next.id, quality: quality, cookie: cookie, source: source)
         }
     }
 
@@ -2149,8 +2184,8 @@ final class PlayerStore {
     }
 
     private func cancelAutoMixPreparation() {
-        nextFileRead?.cancel()
-        nextFileRead = nil
+        nextPreparation?.cancel()
+        nextPreparation = nil
         prefetchedSongID = nil
         autoMixTransitionProgress = nil
         autoMixTransitionKind = nil

@@ -66,7 +66,7 @@ final class NeteaseAPI {
     @ObservationIgnored
     let pageContentCache: PageContentCache
 
-    private var playbackQuality: MusicQuality {
+    var playbackQuality: MusicQuality {
         isCellularData ? settings.cellularQuality : settings.quality
     }
 
