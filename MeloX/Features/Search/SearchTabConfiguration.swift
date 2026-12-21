@@ -17,10 +17,12 @@ final class SearchTabState {
     var suggestions: [String] = []
     var isPresented = false
     private(set) var submitted = false
+    private(set) var inputLink: NeteaseMusicLink?
 
     var suggestionKeyword: String? {
+        guard !submitted, sourceID.isEmpty, inputLink == nil else { return nil }
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !submitted && sourceID.isEmpty && !text.isEmpty ? text : nil
+        return text.isEmpty ? nil : text
     }
 
     // A selected suggestion is a completed search, not another round of typing.
@@ -34,6 +36,7 @@ final class SearchTabState {
     private func resumeEditing() {
         submitted = false
         suggestions = []
+        inputLink = sourceID.isEmpty ? NeteaseMusicLinkParser.parse(query) : nil
     }
 }
 
@@ -53,9 +56,15 @@ struct SearchTabConfiguration: ViewModifier {
                         Button {
                             search.submit(suggestion)
                         } label: {
-                            Label { Text(verbatim: suggestion) } icon: { Image(systemName: "magnifyingglass") }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(.rect)
+                            Label {
+                                Text(verbatim: suggestion).foregroundStyle(.red)
+                            } icon: {
+                                Image(systemName: "magnifyingglass")
+                                    .symbolRenderingMode(.monochrome)
+                                    .foregroundStyle(.red)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
                     }

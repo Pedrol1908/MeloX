@@ -131,6 +131,7 @@ struct ListeningPreviewProbe: View {
             try? await Task.sleep(for: .milliseconds(100))
         }
         await capture("suggestions")
+        log("Searches before selection \(Self.searchTerms.count)")
         guard let first = search.suggestions.first else {
             log("No suggestion")
             return

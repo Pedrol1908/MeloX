@@ -21,7 +21,12 @@ struct SearchPayload {
     let albums, artists, playlists, podcasts: [Int]?
 }
 enum LoadingPhase { case loading, loaded, failed(String) }
-enum NeteaseMusicLinkParser { static func parse(_ s: String) -> Int? { nil } }
+typealias NeteaseMusicLink = Int
+enum NeteaseMusicLinkParser {
+    static func parse(_ s: String) -> NeteaseMusicLink? {
+        s == "https://music.163.com/song?id=1" ? 1 : nil
+    }
+}
 struct Settings { var searchSuggestionsEnabled = true }
 // STATE
 // REQUEST
@@ -44,17 +49,23 @@ struct Settings { var searchSuggestionsEnabled = true }
     }
 }
 @MainActor final class TestView {
-    let api = API(), search = SearchTabState(), settings = Settings()
+    let api = API(), search = SearchTabState()
+    var settings = Settings()
     var phase = LoadingPhase.loaded
     var resultCache = SearchResultCache()
     var songs = [Song](), albums = [Int](), artists = [Int](), playlists = [Int](), podcasts = [Int]()
-    var linkedSong: Song?, recognizedLink: Int?
+    var linkedSong: Song?
     var completedRequest: SearchRequest?
     func resolve(_ link: Int, for request: SearchRequest) async { fatalError() }
     // METHODS
     func run() async throws {
         search.query = "f"
+        precondition(currentRequest == nil)
         await loadSuggestions(for: suggestionKeyword)
+        precondition(currentRequest == nil && api.searches.isEmpty)
+        search.scope = .albums
+        precondition(currentRequest == nil)
+        search.scope = .songs
         let first = search.suggestions[0]
         search.submit(first)
         precondition(search.query == "first" && search.suggestions.isEmpty && suggestionKeyword == nil)
@@ -66,12 +77,40 @@ struct Settings { var searchSuggestionsEnabled = true }
         await performSearch(currentRequest!)
         precondition(api.searches == ["first"])
         search.query = "more"
-        precondition(suggestionKeyword == "more")
+        precondition(suggestionKeyword == "more" && currentRequest == nil)
         let pending = Task { await self.loadSuggestions(for: self.suggestionKeyword) }
         while api.suggestions.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
-        search.submit("more")
+        search.submit(search.query)
         await pending.value
-        precondition(search.suggestions.isEmpty)
+        precondition(search.suggestions.isEmpty && currentRequest?.query == "more")
+        await performSearch(currentRequest!)
+        precondition(api.searches == ["first", "more"])
+        search.scope = .albums
+        precondition(currentRequest?.kind == .albums)
+        search.scope = .songs
+        search.query = "first"
+        await loadSuggestions(for: suggestionKeyword)
+        precondition(currentRequest == nil && search.suggestions.first == search.query)
+        search.submit(search.suggestions[0])
+        await performSearch(currentRequest!)
+        precondition(api.searches == ["first", "more", "first"] && suggestionKeyword == nil)
+        search.query = "https://music.163.com/song?id=1"
+        precondition(search.inputLink == 1 && currentRequest != nil && suggestionKeyword == nil)
+        search.query = "manual"
+        precondition(search.inputLink == nil && currentRequest == nil)
+        search.sourceID = "external"
+        precondition(currentRequest == nil && suggestionKeyword == nil)
+        search.sourceID = ""
+        precondition(currentRequest == nil && suggestionKeyword == "manual")
+        settings.searchSuggestionsEnabled = false
+        precondition(currentRequest?.query == "manual" && suggestionKeyword == nil)
+        await performSearch(currentRequest!)
+        precondition(api.searches.last == "manual")
+        settings.searchSuggestionsEnabled = true
+        search.query = "  "
+        precondition(currentRequest?.query == "" && suggestionKeyword == nil)
+        await performSearch(currentRequest!)
+        precondition(songs.isEmpty && api.searches.last == "manual")
         search.submit("slow")
         let slow = Task { await self.performSearch(self.currentRequest!) }
         while api.searches.last != "slow" { try await Task.sleep(for: .milliseconds(5)) }
@@ -79,7 +118,7 @@ struct Settings { var searchSuggestionsEnabled = true }
         await performSearch(currentRequest!)
         await slow.value
         precondition(songs.first?.name == "new" && completedRequest == currentRequest)
-        print("PASS: first suggestion, same text, late suggestions, stale responses, partial song details")
+        print("PASS: wait for selection, first suggestion, same text, keyboard, scopes, links, external source, suggestions off, stale responses, partial song details")
     }
 }
 @main struct Checks {

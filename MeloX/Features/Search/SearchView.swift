@@ -15,7 +15,6 @@ struct SearchView: View {
     @State private var playlists: [Playlist] = []
     @State private var podcasts: [Podcast] = []
     @State private var completedRequest: SearchRequest?
-    @State private var recognizedLink: NeteaseMusicLink?
     @State private var linkedSong: Song?
     @State private var presentedListenTogetherLink:
         NeteaseListenTogetherLink?
@@ -26,8 +25,10 @@ struct SearchView: View {
                 MusicSourceSearchResults(packageID: search.sourceID, query: search.query, player: player)
             } else if trimmedQuery.isEmpty {
                 SearchDiscoveryView()
-            } else if let recognizedLink {
-                linkResult(for: recognizedLink)
+            } else if currentRequest == nil {
+                Color.clear
+            } else if let link = search.inputLink {
+                linkResult(for: link)
             } else {
                 searchResults
             }
@@ -50,19 +51,18 @@ struct SearchView: View {
             await loadSuggestions(for: suggestionKeyword)
         }
         .overlay {
-            if search.sourceID.isEmpty, !trimmedQuery.isEmpty, case .failed(let message) = phase {
+            if let request = currentRequest, !request.query.isEmpty, case .failed(let message) = phase {
                 ContentUnavailableView(
-                    recognizedLink == nil
+                    search.inputLink == nil
                         ? L10n.string("ui.search.failed")
                         : L10n.string("ui.search.link_failed"),
-                    systemImage: recognizedLink == nil
+                    systemImage: search.inputLink == nil
                         ? "exclamationmark.magnifyingglass"
                         : "link.badge.plus",
                     description: Text(message)
                 )
-            } else if search.sourceID.isEmpty, recognizedLink == nil,
-                      !trimmedQuery.isEmpty,
-                      phase == .loaded, completedRequest == currentRequest,
+            } else if let request = currentRequest, !request.query.isEmpty, search.inputLink == nil,
+                      phase == .loaded, completedRequest == request,
                       resultIsEmpty {
                 ContentUnavailableView.search(text: search.query)
             }
@@ -88,7 +88,15 @@ struct SearchView: View {
             Text(library.errorMessage ?? L10n.string("ui.common.unknown_error"))
         }
         .task(id: currentRequest) {
-            guard let request = currentRequest, completedRequest != request, !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return }
+            guard let request = currentRequest else {
+                clearResults()
+                linkedSong = nil
+                completedRequest = nil
+                phase = .loaded
+                return
+            }
+            guard completedRequest != request else { return }
             await performSearch(request)
         }
         .onChange(
@@ -101,7 +109,10 @@ struct SearchView: View {
     }
 
     private var currentRequest: SearchRequest? {
-        search.sourceID.isEmpty ? SearchRequest(query: trimmedQuery, kind: search.scope) : nil
+        // While choosing a suggestion, only the suggestion endpoint should run.
+        // Submitting even the exact typed text changes the task ID from nil.
+        guard search.sourceID.isEmpty, suggestionKeyword == nil else { return nil }
+        return SearchRequest(query: trimmedQuery, kind: search.scope)
     }
 
     private var suggestionKeyword: String? {
@@ -111,7 +122,7 @@ struct SearchView: View {
     private func loadSuggestions(for keywords: String?) async {
         guard !Task.isCancelled else { return }
         search.suggestions = []
-        guard let keywords, NeteaseMusicLinkParser.parse(keywords) == nil else { return }
+        guard let keywords else { return }
         do {
             try await Task.sleep(for: .milliseconds(300))
             guard suggestionKeyword == keywords else { return }
@@ -268,19 +279,17 @@ struct SearchView: View {
         guard !keywords.isEmpty else {
             clearResults()
             resultCache.clear()
-            recognizedLink = nil
             linkedSong = nil
             phase = .loaded
             completedRequest = request
             return
         }
 
-        if let link = NeteaseMusicLinkParser.parse(keywords) {
+        if let link = search.inputLink {
             await resolve(link, for: request)
             return
         }
 
-        recognizedLink = nil
         linkedSong = nil
         if let cached = resultCache.value(for: keywords, kind: request.kind) {
             apply(cached)
@@ -331,7 +340,6 @@ struct SearchView: View {
         _ link: NeteaseMusicLink,
         for request: SearchRequest
     ) async {
-        recognizedLink = link
         linkedSong = nil
         clearResults()
 

@@ -124,6 +124,11 @@ for i in {1..240}; do
     for name in scrub queue playlist suggestions results; do
         if [[ ! -e "$docs/$name.done" ]] && grep -qs "^Capture $name$" "$docs/report.txt"; then
             xcrun simctl io "$device" screenshot "build/probe/$name.png"
+            if [[ "$name" == suggestions ]]; then
+                xcrun simctl ui "$device" appearance light
+                sleep 2
+                xcrun simctl io "$device" screenshot "build/probe/suggestions-light.png"
+            fi
             touch "$docs/$name.done"
         fi
     done
@@ -145,7 +150,7 @@ python3 - <<'PY'
 from pathlib import Path
 import re
 r = Path("build/probe/report.txt").read_text()
-for name in ("scrub", "queue", "playlist", "suggestions", "results"):
+for name in ("scrub", "queue", "playlist", "suggestions", "suggestions-light", "results"):
     assert Path(f"build/probe/{name}.png").stat().st_size > 10000
 assert Path("build/probe/suggestions.png").read_bytes() != Path("build/probe/results.png").read_bytes()
 assert "Progress before release 36" in r
@@ -171,5 +176,6 @@ assert "Stalled stream recovered true" in r
 assert float(re.search(r"Recovery progress ([0-9.]+)", r)[1]) > 0.15
 assert "First suggestion 午后漫游, retained true, hidden true" in r
 assert "Suggestions 午后\n" in r
-assert re.search(r"^Searches (午后,)?午后漫游$", r, re.M)
+assert "Searches before selection 0\n" in r
+assert re.search(r"^Searches 午后漫游$", r, re.M)
 PY
