@@ -376,10 +376,14 @@ final class NeteaseAPI {
     }
 
     func playbackSource(for song: Song) async throws -> PlaybackSource {
-        try await playbackSource(
+        let quality = playbackQuality
+        // Some search and playlist entries have only null quality fields.
+        // Still let the playback API decide when all candidates are missing.
+        let available = song.audioAvailability
+        return try await playbackSource(
             id: song.id,
-            quality: playbackQuality,
-            availability: song.audioAvailability
+            quality: quality,
+            availability: quality.playbackCandidates(for: available).isEmpty ? .unknown : available
         )
     }
 

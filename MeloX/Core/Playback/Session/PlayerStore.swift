@@ -1408,10 +1408,9 @@ final class PlayerStore {
                     return downloadedSource
                 }
                 isUsingDownloadedSource = false
-                if let cachedDetailedSong {
-                    return try await api.playbackSource(for: cachedDetailedSong)
-                }
-                return try await api.playbackSource(id: song.id)
+                // A playlist or search result can already include quality
+                // availability. Skip requests for known unavailable variants.
+                return try await api.playbackSource(for: cachedDetailedSong ?? song)
             } catch is CancellationError {
                 throw CancellationError()
             } catch {

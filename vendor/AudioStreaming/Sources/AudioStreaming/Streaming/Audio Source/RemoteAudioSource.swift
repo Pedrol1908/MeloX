@@ -190,6 +190,14 @@ public class RemoteAudioSource: AudioStreamSource {
 
     private func performOpen(seek seekOffset: Int) {
         if seekOffset == 0 {
+            #if os(iOS)
+            // These streams never need MP4 atom restructuring. Let the first
+            // audio response supply the headers instead of requesting 2 bytes.
+            if ["mp3", "flac", "wav", "aac"].contains(url.pathExtension.lowercased()) {
+                doPerfomOpen(seek: 0)
+                return
+            }
+            #endif
             initialRequest { [weak self] in
                 guard let self else { return }
                 if self.parsedHeaderOutput?.isMp4 == true {
@@ -222,16 +230,26 @@ public class RemoteAudioSource: AudioStreamSource {
 
     private func initialRequest(completion: @escaping () -> Void) {
         let urlRequest = fetchUrlForPartialContent(with: url)
-        let task: NetworkDataStream = networkingClient.stream(request: urlRequest)
-        task.responseStream { [weak self] event in
+        let task = networkingClient.stream(request: urlRequest)
+        streamRequest = task
+        task.responseStream { [weak self, weak task] event in
+            guard let self, let task, self.streamRequest === task else { return }
+            // A server may reject a two-byte range or drop the probe before
+            // sending headers. In either case try the real stream exactly once.
             switch event {
-            case let .response(urlResponse):
-                self?.parseResponseHeader(response: urlResponse)
-                task.cancel()
-                completion()
-            default:
+            case let .response(response):
+                if let response, (200..<300).contains(response.statusCode) {
+                    self.parseResponseHeader(response: response)
+                }
+            case .stream(.failure), .complete:
                 break
+            case .stream(.success):
+                return
             }
+            task.cancel()
+            self.networkingClient.remove(task: task)
+            self.streamRequest = nil
+            completion()
         }.resume()
     }
 
@@ -390,7 +408,7 @@ public class RemoteAudioSource: AudioStreamSource {
         var urlRequest = URLRequest(url: url)
         urlRequest.networkServiceType = .avStreaming
         urlRequest.cachePolicy = .reloadIgnoringLocalCacheData
-        urlRequest.timeoutInterval = 60
+        urlRequest.timeoutInterval = 3
         urlRequest.httpMethod = httpMethod
         urlRequest.httpBody = httpBody
 

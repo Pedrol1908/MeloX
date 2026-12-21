@@ -24,6 +24,15 @@ enum AudioPlaybackFormat {
             details = result
         } else {
             let asset = AVURLAsset(url: url)
+            #if os(iOS)
+            // Format discovery is optional. A stalled metadata request must
+            // not prevent AudioStreaming from opening the actual audio URL.
+            let deadline = Task {
+                try await Task.sleep(for: .milliseconds(1500))
+                asset.cancelLoading()
+            }
+            defer { deadline.cancel() }
+            #endif
             guard let track = try? await asset.loadTracks(withMediaType: .audio).first,
                   let description = try? await track.load(.formatDescriptions).first else { return nil }
             details = AudioPlaybackFormatDetails(AVAudioFormat(cmAudioFormatDescription: description))

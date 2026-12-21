@@ -10,6 +10,9 @@ struct ListeningPreviewProbe: View {
     @Environment(DownloadStore.self) private var downloads
     @Environment(LyricsStore.self) private var lyrics
     @State private var screen = 0
+    @State private var search = SearchTabState()
+    static var searchTerms: [String] = []
+    static var suggestionTerms: [String] = []
 
     var body: some View {
         ZStack {
@@ -19,6 +22,11 @@ struct ListeningPreviewProbe: View {
             case 3:
                 NavigationStack {
                     PlaylistDetailView(toplist: PlaylistRouteContext(MeloXDesignPreview.toplist))
+                }
+            case 4:
+                NavigationStack {
+                    SearchView(search: search)
+                        .modifier(SearchTabConfiguration(search: search))
                 }
             default: Color.black
             }
@@ -71,7 +79,47 @@ struct ListeningPreviewProbe: View {
             }
         }
 
+        await checkOnlinePlayback()
+        await checkSuggestion()
         log("DONE")
+    }
+
+    private func checkOnlinePlayback() async {
+        let items = [1111, 1112].map { Song(id: $0, name: "Stream \($0)", artists: [], durationMS: 6000) }
+        let start = Date()
+        await player.play(items[0], in: items)
+        log("Online first \(player.currentSong?.id == 1111 && player.isPlaying && !player.isPlayingLocalFile), start ms \(Int(Date().timeIntervalSince(start)*1000))")
+        try? await Task.sleep(for: .milliseconds(800))
+        log("Online progress \(player.estimatedProgress())")
+        for _ in 0..<240 {
+            if player.currentSong?.id == 1112 && player.isPlaying { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        log("Auto advance \(player.currentSong?.id == 1112 && player.isPlaying && !player.isPlayingLocalFile)")
+        try? await Task.sleep(for: .milliseconds(800))
+        log("Next progress \(player.estimatedProgress())")
+        if player.isPlaying { player.togglePlayback() }
+    }
+
+    private func checkSuggestion() async {
+        settings.searchSuggestionsEnabled = true
+        search.query = "午后"
+        screen = 4
+        try? await Task.sleep(for: .milliseconds(500))
+        search.isPresented = true
+        for _ in 0..<100 where search.suggestions.isEmpty {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        await capture("suggestions")
+        guard let first = search.suggestions.first else {
+            log("No suggestion")
+            return
+        }
+        search.submit(first)
+        await capture("results")
+        log("First suggestion \(first), retained \(search.query == first), hidden \(search.suggestions.isEmpty)")
+        log("Suggestions \(Self.suggestionTerms.joined(separator: ","))")
+        log("Searches \(Self.searchTerms.joined(separator: ","))")
     }
 
     static var marks: [(String, Date)] = []

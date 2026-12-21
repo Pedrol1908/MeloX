@@ -26,6 +26,7 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
     private let equalizer: AudioEqualizerProcessor
 
     #if os(iOS)
+    private var loadTimeout: Task<Void, Never>?
     private let spectrum = SharedPlaybackAudioSpectrum()
     var spectrumSnapshot: PlaybackAudioSpectrumSnapshot { spectrum.snapshot() }
     func setSpectrumAnalysisEnabled(_ isEnabled: Bool) {
@@ -79,8 +80,25 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
         initialSeek = startAt > 0 ? startAt : nil
         isSeeking = true
         transition(to: .loading)
+        #if os(iOS)
+        // MP3 is mono/stereo. The decoder can convert it to its standard
+        // output directly, without a second connection through AVURLAsset.
+        let isRemoteMP3 = !source.url.isFileURL &&
+            (source.format?.lowercased() == "mp3" || source.url.pathExtension.lowercased() == "mp3")
+        let format: AVAudioFormat?
+        if isRemoteMP3 {
+            format = nil
+        } else {
+            format = await AudioPlaybackFormat.load(from: source.url)
+        }
+        #else
         let format = await AudioPlaybackFormat.load(from: source.url)
-        guard itemID == id, !Task.isCancelled else { return false }
+        #endif
+        guard itemID == id else { return false }
+        guard !Task.isCancelled else {
+            clear()
+            return false
+        }
         let player = AudioStreaming.AudioPlayer(
             configuration: AudioPlayerConfiguration(
                 bufferSizeInSeconds: max(source.preferredForwardBufferDuration, 8),
@@ -99,6 +117,18 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
         #endif
         return await withCheckedContinuation { continuation in
             loadContinuation = continuation
+            #if os(iOS)
+            if !source.url.isFileURL {
+                // A CDN can accept the connection without ever producing audio.
+                // Let the existing player retry with a newly resolved source.
+                loadTimeout = Task { @MainActor [weak self] in
+                    do { try await Task.sleep(for: .seconds(12)) } catch { return }
+                    guard let self, self.itemID == id, self.loadContinuation != nil else { return }
+                    self.clear()
+                    self.onFailure?(URLError(.timedOut))
+                }
+            }
+            #endif
             player.play(url: source.url, headers: source.headers)
         }
     }
@@ -175,6 +205,12 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
     }
 
     private func transition(to newState: AudioPlaybackState) {
+        #if os(iOS)
+        if newState != .loading {
+            loadTimeout?.cancel()
+            loadTimeout = nil
+        }
+        #endif
         guard state != newState else { return }
         state = newState
         onStateChanged?()

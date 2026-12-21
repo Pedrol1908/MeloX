@@ -48,8 +48,30 @@ replace("MeloX/Core/Playback/Engine/AudioPlaybackEngine.swift",
         "_ = await activeDeck.load(source, startAt: target, autoplay: autoplay)",
         """ListeningPreviewProbe.marks.append(("sessionActive", Date()))
         _ = await activeDeck.load(source, startAt: target, autoplay: autoplay)""")
+replace("MeloX/Core/Networking/NeteaseAPI+SearchSuggestions.swift",
+        "// Mirrors search_suggest.js with type=mobile.", """
+        ListeningPreviewProbe.suggestionTerms.append(keywords)
+        if keywords.hasPrefix("午后") { return ["午后漫游", "午后咖啡"] }""")
 p=Path("MeloX/Core/Networking/NeteaseAPI.swift")
 s=p.read_text()
+a=s.index("    func search(_ keywords:")
+b=s.index("{",a)+1
+s=s[:b]+"""
+        ListeningPreviewProbe.searchTerms.append(keywords)
+        if keywords.hasPrefix("午后") {
+            let songs = MeloXDesignPreview.songs.filter { $0.name.hasPrefix(keywords) }
+            return SearchPayload(songs: songs, albums: nil, artists: nil, playlists: nil, podcasts: nil)
+        }
+"""+s[b:]
+a=s.index("    func playbackSource(for song: Song)")
+b=s.index("{",a)+1
+s=s[:b]+"""
+        if [1111, 1112].contains(song.id) {
+            let path = song.id == 1111 ? "direct.mp3" : "drop-probe"
+            return PlaybackSource(url: URL(string: "http://127.0.0.1:8916/" + path)!,
+                                  bitrate: 96000, format: "mp3", quality: .standard)
+        }
+"""+s[b:]
 a=s.index("    func downloadSource(")
 b=s.index("    private func requestDownloadSource(",a)
 s=s[:a]+'''    func downloadSource(for song: Song, quality: MusicQuality) async throws -> PlaybackSource {
@@ -59,7 +81,7 @@ s=s[:a]+'''    func downloadSource(for song: Song, quality: MusicQuality) async 
 '''+s[b:]
 a=s.index("    func songDetails(")
 b=s.index("{",a)+1
-s=s[:b]+'\n        if ids.contains(where: { $0 < 2000 }) { throw URLError(.notConnectedToInternet) }\n'+s[b:]
+s=s[:b]+'\n        if ids.contains(where: { $0 < 2000 || $0 == 900001 }) { throw URLError(.notConnectedToInternet) }\n'+s[b:]
 p.write_text(s)
 with wave.open("build/fixtures/fixture.wav","wb") as f:
     f.setparams((2,2,44100,0,'NONE',''))
@@ -73,7 +95,7 @@ xcrun simctl bootstatus "$device" -b
 xcrun simctl ui "$device" appearance dark
 app="build/Sim/Build/Products/Debug-iphonesimulator/MeloX.app"
 bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
-python3 -m http.server 8916 --bind 127.0.0.1 --directory build/fixtures &
+python3 -u Tools/Tests/preview_streams.py >build/probe/http.log 2>&1 &
 server=$!
 trap 'kill "$server" || true' EXIT
 xcrun simctl install "$device" "$app"
@@ -81,8 +103,8 @@ docs="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents"
 launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/meloxout --stderr=/tmp/meloxerr "$device" "$bundle" -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN)
 echo "$launch"
 pid=$(echo "$launch"|awk '{print $2}')
-for i in {1..150}; do
-    for name in scrub queue playlist; do
+for i in {1..240}; do
+    for name in scrub queue playlist suggestions results; do
         if [[ ! -e "$docs/$name.done" ]] && grep -qs "^Capture $name$" "$docs/report.txt"; then
             xcrun simctl io "$device" screenshot "build/probe/$name.png"
             touch "$docs/$name.done"
@@ -106,7 +128,7 @@ python3 - <<'PY'
 from pathlib import Path
 import re
 r = Path("build/probe/report.txt").read_text()
-for name in ("scrub", "queue", "playlist"):
+for name in ("scrub", "queue", "playlist", "suggestions", "results"):
     assert Path(f"build/probe/{name}.png").stat().st_size > 10000
 assert "Progress before release 36" in r
 for i in (1, 2):
@@ -115,4 +137,15 @@ for i in (1, 2):
     assert float(re.search(rf"Replay {i} progress ([0-9.]+)",r)[1]) > 0.25
 assert "Recorded play 3, downloading true" in r and "Local file true" in r
 assert "DONE" in r and "Playback error" not in r
+assert "Online first true" in r and "Auto advance true" in r
+for name in ("Online", "Next"):
+    assert float(re.search(rf"{name} progress ([0-9.]+)", r)[1]) > 0.15
+requests = Path("build/probe/http.log").read_text().splitlines()
+print(requests)
+assert requests.count("/direct.mp3 full") == 1
+assert "/direct.mp3 bytes=0-1" not in requests
+assert "/drop-probe bytes=0-1" in requests and "/drop-probe full" in requests
+assert "First suggestion 午后漫游, retained true, hidden true" in r
+assert "Suggestions 午后\n" in r
+assert re.search(r"^Searches (午后,)?午后漫游$", r, re.M)
 PY

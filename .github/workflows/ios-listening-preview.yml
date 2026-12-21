@@ -1,7 +1,7 @@
 name: MeloX iOS listening preview
 on:
   push:
-    branches: [codex/ios-listening-preview]
+    branches: [codex/ios-listening-preview, codex/ios-buffering-search-fixes]
 
 permissions:
   contents: read
@@ -26,10 +26,12 @@ jobs:
         run: python3 Tools/Tests/test_playback_queue.py
       - name: Check song changes
         run: python3 Tools/Tests/test_playback_song_switch.py
+      - name: Check first suggestion, stale responses and song ordering
+        run: python3 Tools/Tests/test_ios_search.py
 
   simulator:
     runs-on: xcode-27
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v6
         with:

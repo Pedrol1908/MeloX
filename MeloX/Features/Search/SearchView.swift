@@ -46,8 +46,8 @@ struct SearchView: View {
         .onChange(of: MusicSourceLibrary.shared.enabled.map(\.id)) { _, ids in
             if !ids.contains(search.sourceID) { search.sourceID = "" }
         }
-        .task(id: "\(settings.searchSuggestionsEnabled):\(search.sourceID):\(search.query)") {
-            await loadSuggestions()
+        .task(id: suggestionKeyword) {
+            await loadSuggestions(for: suggestionKeyword)
         }
         .overlay {
             if search.sourceID.isEmpty, !trimmedQuery.isEmpty, case .failed(let message) = phase {
@@ -62,7 +62,7 @@ struct SearchView: View {
                 )
             } else if search.sourceID.isEmpty, recognizedLink == nil,
                       !trimmedQuery.isEmpty,
-                      phase == .loaded,
+                      phase == .loaded, completedRequest == currentRequest,
                       resultIsEmpty {
                 ContentUnavailableView.search(text: search.query)
             }
@@ -87,10 +87,8 @@ struct SearchView: View {
         } message: {
             Text(library.errorMessage ?? L10n.string("ui.common.unknown_error"))
         }
-        .task(id: [search.sourceID, search.query, search.scope.rawValue.description]) {
-            guard search.sourceID.isEmpty else { return }
-            let request = SearchRequest(query: search.query, kind: search.scope)
-            guard completedRequest != request else { return }
+        .task(id: currentRequest) {
+            guard let request = currentRequest, completedRequest != request, !Task.isCancelled else { return }
             await performSearch(request)
         }
         .onChange(
@@ -102,15 +100,23 @@ struct SearchView: View {
         }
     }
 
-    private func loadSuggestions() async {
+    private var currentRequest: SearchRequest? {
+        search.sourceID.isEmpty ? SearchRequest(query: trimmedQuery, kind: search.scope) : nil
+    }
+
+    private var suggestionKeyword: String? {
+        settings.searchSuggestionsEnabled ? search.suggestionKeyword : nil
+    }
+
+    private func loadSuggestions(for keywords: String?) async {
+        guard !Task.isCancelled else { return }
         search.suggestions = []
-        let keywords = trimmedQuery
-        guard search.sourceID.isEmpty, settings.searchSuggestionsEnabled, !keywords.isEmpty,
-              NeteaseMusicLinkParser.parse(keywords) == nil else { return }
+        guard let keywords, NeteaseMusicLinkParser.parse(keywords) == nil else { return }
         do {
             try await Task.sleep(for: .milliseconds(300))
+            guard suggestionKeyword == keywords else { return }
             let loaded = try await api.searchSuggestions(keywords)
-            try Task.checkCancellation()
+            guard !Task.isCancelled, suggestionKeyword == keywords else { return }
             search.suggestions = loaded
         } catch {
             return
@@ -257,7 +263,8 @@ struct SearchView: View {
     }
 
     private func performSearch(_ request: SearchRequest) async {
-        let keywords = request.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        completedRequest = nil
+        let keywords = request.query
         guard !keywords.isEmpty else {
             clearResults()
             resultCache.clear()
@@ -281,32 +288,33 @@ struct SearchView: View {
             completedRequest = request
             return
         }
+        clearResults()
         phase = .loading
-        try? await Task.sleep(for: .milliseconds(350))
-        guard !Task.isCancelled else { return }
-
         do {
+            if !search.submitted { try await Task.sleep(for: .milliseconds(350)) }
+            guard !Task.isCancelled, currentRequest == request else { return }
             let result = try await api.search(keywords, kind: request.kind)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, currentRequest == request else { return }
             apply(result)
-
-            if request.kind == .songs, !songs.isEmpty {
-                let details = try? await api.songDetails(ids: songs.map(\.id))
-                guard !Task.isCancelled else { return }
-                if let details, !details.isEmpty {
-                    songs = details
-                }
-            }
-            resultCache.insert(
-                SearchPayload(songs: songs, albums: albums, artists: artists, playlists: playlists, podcasts: podcasts),
-                for: keywords,
-                kind: request.kind
-            )
+            resultCache.insert(result, for: keywords, kind: request.kind)
             phase = .loaded
             completedRequest = request
+
+            // Metadata is supplementary. Show playable results immediately,
+            // preserving rank and any tracks missing from the details response.
+            guard request.kind == .songs, !songs.isEmpty,
+                  let details = try? await api.songDetails(ids: songs.map(\.id)),
+                  !Task.isCancelled, currentRequest == request, !details.isEmpty else { return }
+            let byID = Dictionary(details.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            songs = songs.map { byID[$0.id] ?? $0 }
+            resultCache.insert(
+                SearchPayload(songs: songs, albums: albums, artists: artists, playlists: playlists, podcasts: podcasts),
+                for: keywords, kind: request.kind
+            )
         } catch is CancellationError {
             return
         } catch {
+            guard !Task.isCancelled, currentRequest == request else { return }
             phase = .failed(error.localizedDescription)
         }
     }
@@ -332,7 +340,7 @@ struct SearchView: View {
             phase = .loading
             do {
                 let details = try await api.songDetails(ids: [id])
-                try Task.checkCancellation()
+                guard !Task.isCancelled, currentRequest == request else { return }
                 guard let song = details.first else {
                     phase = .failed(
                         L10n.string("ui.clipboard.error.song_not_found")
@@ -345,6 +353,7 @@ struct SearchView: View {
             } catch is CancellationError {
                 return
             } catch {
+                guard !Task.isCancelled, currentRequest == request else { return }
                 phase = .failed(error.localizedDescription)
             }
 
