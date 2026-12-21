@@ -119,6 +119,13 @@ final class DownloadStore {
         activeDownloads[songID] != nil
     }
 
+    // Resolve the path in memory only. Playback still validates the actual
+    // download at the point of use, even when the file was just prefetched.
+    func downloadedFileURL(songID: Int) -> URL? {
+        guard let item = downloads.first(where: { $0.id == songID }) else { return nil }
+        return storage.fileURL(fileName: item.fileName)
+    }
+
     func localPlaybackSource(songID: Int) -> PlaybackSource? {
         guard let download = downloads.first(where: { $0.id == songID }) else {
             return nil

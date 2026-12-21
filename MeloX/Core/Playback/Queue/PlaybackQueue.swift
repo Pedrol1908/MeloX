@@ -79,6 +79,18 @@ struct PlaybackQueue {
         shuffledOrder
     }
 
+    // Called on the playback clock. Avoid materialising the entire queue
+    // when only the next song is needed, including at a shuffle boundary.
+    func nextIndex(wraps: Bool) -> Int? {
+        guard songs.count > 1 else { return nil }
+        if isShuffled {
+            if shuffledPosition + 1 < shuffledOrder.count { return shuffledOrder[shuffledPosition + 1] }
+            return wraps ? nextCycle?.first : nil
+        }
+        if currentIndex + 1 < songs.count { return currentIndex + 1 }
+        return wraps ? 0 : nil
+    }
+
     func upcomingIndices(wraps: Bool) -> [Int] {
         guard !songs.isEmpty else { return [] }
         if wraps, let nextCycle { return nextCycle.filter { $0 != currentIndex } }

@@ -6,9 +6,13 @@ final class PlaybackScrub {
     private var songID: Int?
     private(set) var preview: TimeInterval?
 
+    func previewPosition(for player: PlayerStore) -> TimeInterval? {
+        guard let songID, songID == player.currentSong?.id else { return nil }
+        return preview
+    }
+
     func position(for player: PlayerStore) -> TimeInterval {
-        if songID == player.currentSong?.id, let preview { return preview }
-        return player.progress
+        previewPosition(for: player) ?? player.progress
     }
 
     func binding(

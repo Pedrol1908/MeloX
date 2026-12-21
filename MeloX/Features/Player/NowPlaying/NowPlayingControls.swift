@@ -17,10 +17,10 @@ struct NowPlayingProgressControl: View {
             )
             .sliderThumbVisibility(.hidden)
             .tint(.white)
-            .accessibilityLabel("ui.scrub.position(for: player)")
+            .accessibilityLabel("ui.player.progress")
             .accessibilityValue(
                 L10n.format(
-                    "ui.scrub.position(for: player)_accessibility",
+                    "ui.player.progress_accessibility",
                     formatTime(scrub.position(for: player)),
                     formatTime(progressMaximum)
                 )
@@ -50,6 +50,15 @@ struct NowPlayingProgressControl: View {
             .foregroundStyle(.white.opacity(0.5))
         }
         .frame(height: 52)
+        .overlay(alignment: .top) {
+            if let target = scrub.previewPosition(for: player),
+               player.currentSong?.id == song.id {
+                ScrubLyricPreview(songID: song.id, target: target)
+                    .alignmentGuide(.top) { $0[.bottom] + 4 }
+                    .allowsHitTesting(false)
+            }
+        }
+        .onDisappear { scrub.cancel() }
     }
 
     private var progressMaximum: TimeInterval {
@@ -60,6 +69,47 @@ struct NowPlayingProgressControl: View {
         guard value.isFinite else { return "0:00" }
         let seconds = max(0, Int(value))
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
+/// Read the existing lyric timeline only while the user is dragging.
+private struct ScrubLyricPreview: View {
+    @Environment(LyricsStore.self) private var lyricsStore
+    @Environment(AppSettings.self) private var settings
+
+    let songID: Int
+    let target: TimeInterval
+
+    var body: some View {
+        if let text = previewText {
+            Text(verbatim: text)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(.black.opacity(0.72), in: .rect(cornerRadius: 15))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var previewText: String? {
+        guard lyricsStore.songID == songID, !lyricsStore.lyrics.isEmpty else { return nil }
+        let time = target + settings.effectiveLyricsAdvanceTime(
+            hasSyllableSyncedLyrics: lyricsStore.hasWordTiming
+        )
+        if let policy = settings.lyricsInterlude.detectionPolicy,
+           LyricInterludeTimeline.interludes(
+               from: lyricsStore.interludeCandidates, detectionPolicy: policy
+           ).contains(where: { $0.startTime <= time && time < $0.countdownEndTime }) {
+            return "• • •"
+        }
+        let lines = lyricsStore.lyrics
+        guard let id = LyricPlaybackTimeline.position(at: time, in: lines).highlightedLyricID,
+              let text = lines.first(where: { $0.id == id })?.text,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return text
     }
 }
 
@@ -137,6 +187,10 @@ private struct NowPlayingQualityMenu: View {
 
     var body: some View {
         Menu {
+            if player.isPlayingLocalFile {
+                Label("ui.player.from_device", systemImage: "arrow.down.circle.fill")
+                Divider()
+            }
             if player.availablePlaybackQualities.isEmpty {
                 Text("ui.player.loading_quality")
             } else {
@@ -148,9 +202,10 @@ private struct NowPlayingQualityMenu: View {
             }
         } label: {
             HStack(spacing: 5) {
-                Image(systemName: "waveform")
-                    .font(.system(size: 9, weight: .semibold))
+                Image(systemName: player.isPlayingLocalFile ? "arrow.down.circle.fill" : "waveform")
+                    .font(.system(size: 11, weight: .semibold))
                 Text(displayedQualityTitle)
+                    .lineLimit(1)
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
@@ -162,7 +217,9 @@ private struct NowPlayingQualityMenu: View {
         }
         .tint(.white)
         .accessibilityLabel("ui.player.playback_quality")
-        .accessibilityValue(displayedQualityTitle)
+        .accessibilityValue(player.isPlayingLocalFile
+            ? L10n.string("ui.player.from_device") + ", " + displayedQualityTitle
+            : displayedQualityTitle)
         .accessibilityHint("ui.player.quality_hint")
     }
 

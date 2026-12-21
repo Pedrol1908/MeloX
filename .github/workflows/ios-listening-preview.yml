@@ -1,0 +1,81 @@
+name: MeloX iOS listening preview
+on:
+  push:
+    branches: [codex/ios-listening-preview]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-listening-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: xcode-27
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check slider preview, cancellation and seek
+        run: |
+          swiftc -parse-as-library MeloXShared/Playback/PlaybackScrub.swift Tests/Playback/TabletMiniPlayerScrubChecks.swift -o "$RUNNER_TEMP/scrub"
+          "$RUNNER_TEMP/scrub"
+      - name: Check queue, offline cache and download filter
+        run: python3 Tools/Tests/test_playback_queue.py
+      - name: Check song changes
+        run: python3 Tools/Tests/test_playback_song_switch.py
+
+  simulator:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - &select-xcode
+        name: Select Xcode
+        run: |
+          for app in /Applications/Xcode_27.1.app /Applications/Xcode_27.1.0.app /Applications/Xcode.app; do
+            if [[ -d "$app" ]]; then
+              sudo xcode-select -s "$app/Contents/Developer"
+              break
+            fi
+          done
+          xcodebuild -version
+      - name: Run iPhone playback and capture preview screens
+        run: bash Tools/Tests/preview_simulator.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: MeloX-iOS-simulator
+          path: |
+            build/probe/
+            build/simulator.log
+          retention-days: 7
+
+  ipa:
+    needs: tests
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - *select-xcode
+      - name: Build unsigned device packages
+        env:
+          RELEASE_NOTES_CURRENT_REF: ${{ github.sha }}
+        run: bash build_ios_unsigned.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MeloX-iOS-preview
+          path: |
+            build/MeloX-iOS-no-watch-unsigned.ipa
+            build/MeloX-iOS-unsigned.ipa
+            build/ReleaseNotes.json
+            build/ReleaseNotes.md
+          if-no-files-found: error
+          retention-days: 14

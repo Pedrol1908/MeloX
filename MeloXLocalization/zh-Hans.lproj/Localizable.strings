@@ -1230,6 +1230,8 @@
 "ui.common.play_count" = "%ld 次播放";
 "ui.error.music_content_load_failed" = "无法载入音乐内容";
 "ui.downloads.downloading" = "正在下载";
+"ui.playlists.downloaded_only" = "仅显示已下载";
+"ui.player.from_device" = "本地播放";
 "ui.downloads.downloaded" = "已下载";
 "ui.downloads.cancel" = "取消下载";
 "ui.downloads.download_song" = "下载歌曲";
