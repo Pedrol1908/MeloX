@@ -134,6 +134,7 @@ final class AutoMixDeckTransitionController {
 
     func cancel(wantsPlayback: Bool) {
         self.wantsPlayback = wantsPlayback
+        let wasMixing = activeTransition != nil
         preparationGeneration += 1
         envelopeTask?.cancel()
         envelopeTask = nil
@@ -160,8 +161,11 @@ final class AutoMixDeckTransitionController {
         deckGains = activeDeckIndex == 0
             ? [1, 0]
             : [0, 1]
-        activeDeck.rate =
-            wantsPlayback ? 1 : 0
+        // Restoring a positive rate calls play(). Without a crossfade there
+        // is no rate to restore, and play() would reopen a finished track.
+        if wasMixing || !wantsPlayback {
+            activeDeck.rate = wantsPlayback ? 1 : 0
+        }
         applyOutputVolumes()
         onTransitionProgress?(0)
     }

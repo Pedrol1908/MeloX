@@ -63,15 +63,20 @@ s=s[:b]+"""
             return SearchPayload(songs: songs, albums: nil, artists: nil, playlists: nil, podcasts: nil)
         }
 """+s[b:]
-a=s.index("    func playbackSource(for song: Song)")
-b=s.index("{",a)+1
-s=s[:b]+"""
-        if [1111, 1112].contains(song.id) {
-            let path = song.id == 1111 ? "direct.mp3" : "drop-probe"
-            return PlaybackSource(url: URL(string: "http://127.0.0.1:8916/" + path)!,
-                                  bitrate: 96000, format: "mp3", quality: .standard)
+# Keep the real quality selection, URL lookup, response decoding and retries.
+replace("MeloX/Core/Networking/NeteaseDirectClient.swift",
+        "        var requestData = data\n        let header = eapiHeader(", r'''
+        if uri == "/api/song/enhance/player/url/v1",
+           let id = [1111, 1112, 1113].first(where: { data["ids"] as? String == "[\($0)]" }) {
+            precondition(timeoutInterval == 5)
+            return try await send(url: URL(string: "http://127.0.0.1:8916/resolve/\(id)")!,
+                                  form: [:], cookieHeaderOverride: "", timeoutInterval: timeoutInterval)
         }
-"""+s[b:]
+        var requestData = data
+        let header = eapiHeader(''')
+s=s.replace("    private func securePlaybackURL(from source: String) -> URL? {",
+            '''    private func securePlaybackURL(from source: String) -> URL? {
+        if source.hasPrefix("http://127.0.0.1:8916/") { return URL(string: source) }''')
 a=s.index("    func downloadSource(")
 b=s.index("    private func requestDownloadSource(",a)
 s=s[:a]+'''    func downloadSource(for song: Song, quality: MusicQuality) async throws -> PlaybackSource {
@@ -142,9 +147,14 @@ for name in ("Online", "Next"):
     assert float(re.search(rf"{name} progress ([0-9.]+)", r)[1]) > 0.15
 requests = Path("build/probe/http.log").read_text().splitlines()
 print(requests)
-assert requests.count("/direct.mp3 full") == 1
-assert "/direct.mp3 bytes=0-1" not in requests
-assert "/drop-probe bytes=0-1" in requests and "/drop-probe full" in requests
+assert all(len(row.split()) == 2 for row in requests), requests
+assert [row for row in requests if row.startswith("/direct.mp3 ")] == ["/direct.mp3 full"]
+assert "/drop-probe bytes=0-1" in requests and requests.count("/drop-probe full") == 1
+assert requests.count("/resolve/1111 resolve") == requests.count("/resolve/1112 resolve") == 1
+assert requests.count("/resolve/1113 resolve") == 2
+assert requests.count("/stall.mp3 full") == requests.count("/recovered.mp3 full") == 1
+assert "Stalled stream recovered true" in r
+assert float(re.search(r"Recovery progress ([0-9.]+)", r)[1]) > 0.15
 assert "First suggestion 午后漫游, retained true, hidden true" in r
 assert "Suggestions 午后\n" in r
 assert re.search(r"^Searches (午后,)?午后漫游$", r, re.M)

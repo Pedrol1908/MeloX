@@ -80,6 +80,7 @@ struct ListeningPreviewProbe: View {
         }
 
         await checkOnlinePlayback()
+        await checkStallRecovery()
         await checkSuggestion()
         log("DONE")
     }
@@ -98,6 +99,21 @@ struct ListeningPreviewProbe: View {
         log("Auto advance \(player.currentSong?.id == 1112 && player.isPlaying && !player.isPlayingLocalFile)")
         try? await Task.sleep(for: .milliseconds(800))
         log("Next progress \(player.estimatedProgress())")
+        if player.isPlaying { player.togglePlayback() }
+    }
+
+    private func checkStallRecovery() async {
+        let item = Song(id: 1113, name: "Stalled stream", artists: [], durationMS: 6000)
+        let start = Date()
+        await player.play(item, in: [item])
+        for _ in 0..<80 {
+            if player.currentSong?.id == item.id && player.isPlaying { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        let recovered = player.currentSong?.id == item.id && player.isPlaying && !player.isPlayingLocalFile
+        log("Stalled stream recovered \(recovered), start ms \(Int(Date().timeIntervalSince(start)*1000))")
+        try? await Task.sleep(for: .milliseconds(800))
+        log("Recovery progress \(player.estimatedProgress())")
         if player.isPlaying { player.togglePlayback() }
     }
 

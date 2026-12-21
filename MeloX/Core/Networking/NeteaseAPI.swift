@@ -441,7 +441,10 @@ final class NeteaseAPI {
         }
         let response: SongURLResponse = try await client.eapi(
             "/api/song/enhance/player/url/v1",
-            data: data
+            data: data,
+            // This small lookup is retried by PlayerStore. Don't wait the
+            // general API's 15 seconds per attempt before opening the stream.
+            timeoutInterval: 5
         )
         guard let source = response.data.first(where: { $0.id == id }),
               let string = source.url,

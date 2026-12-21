@@ -1572,8 +1572,10 @@ final class PlayerStore {
             }
         }
         engine.onFailure = { [weak self] error in
+            guard let generation = self?.loadGeneration else { return }
             Task { @MainActor in
-                await self?.handleEngineFailure(error)
+                guard let self, self.loadGeneration == generation else { return }
+                await self.handleEngineFailure(error)
             }
         }
         engine.onInterruptionBegan = { [weak self] event in
