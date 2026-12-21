@@ -28,9 +28,8 @@ struct TabletMiniPlayerScrubChecks {
         scrub.editing(true, player: player)
         slider.wrappedValue = 120
         precondition(slider.wrappedValue == 120 && player.progress == 73)
-        precondition(scrub.previewPosition(for: player) == 120)
         player.currentSong = PlayerStore.Track(id: 2)
-        precondition(scrub.previewPosition(for: player) == nil)
+        precondition(slider.wrappedValue == 73)
         scrub.editing(false, player: player)
         precondition(player.seeks.isEmpty)
         scrub.editing(true, player: player)

@@ -2,8 +2,6 @@ import SwiftUI
 
 struct NowPlayingQueuePage: View {
     @Environment(PlayerStore.self) private var player
-    @Environment(AppSettings.self) private var settings
-    @State private var showsHistory = false
 
     let song: Song
     let presentation: NowPlayingLyricsPresentation
@@ -52,28 +50,13 @@ struct NowPlayingQueuePage: View {
                     .accessibilityHidden(true)
 
                 Section {
-                    HStack {
-                        Text("ui.player.continue_playing")
-                            .font(.title2.bold())
-                        Spacer(minLength: 8)
-                        if settings.isContentFeatureEnabled(.listeningHistory) {
-                            Button {
-                                showsHistory = true
-                            } label: {
-                                Label("ui.navigation.recently_played", systemImage: "clock.arrow.circlepath")
-                                    .font(.subheadline.weight(.semibold))
-                                    .frame(minHeight: 44)
-                                    .contentShape(.rect)
-                            }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(.white.opacity(0.85))
-                        }
-                    }
-                    .padding(.top, 8)
-                    .padding(.bottom, 4)
-                    .listRowInsets(.init())
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
+                    Text("ui.player.continue_playing")
+                        .font(.title2.bold())
+                        .padding(.top, 14)
+                        .padding(.bottom, 10)
+                        .listRowInsets(.init())
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
 
                     if upcomingEntries.isEmpty {
                         ContentUnavailableView(
@@ -164,11 +147,6 @@ struct NowPlayingQueuePage: View {
                 updateSongHeaderState(for: offset)
             }
         }
-        .sheet(isPresented: $showsHistory) {
-            QueueListeningHistory()
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-        }
         .onAppear {
             if presentation == .portrait {
                 scrollOffset = 0
@@ -258,39 +236,6 @@ struct NowPlayingQueuePage: View {
                 fromOffsets: source,
                 toOffset: destination
             )
-        }
-    }
-}
-
-private struct QueueListeningHistory: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(LibraryStore.self) private var library
-    @Environment(PlayerStore.self) private var player
-
-    var body: some View {
-        NavigationStack {
-            List(library.recentSongs) { song in
-                Button {
-                    dismiss()
-                    Task { await player.replayFromHistory(song) }
-                } label: {
-                    TrackRowView(song: song, showsArtwork: true)
-                }
-                .buttonStyle(.plain)
-            }
-            .listStyle(.plain)
-            .overlay {
-                if library.recentSongs.isEmpty {
-                    ContentUnavailableView("ui.library.no_history", systemImage: "clock")
-                }
-            }
-            .navigationTitle("ui.navigation.recently_played")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("ui.common.back") { dismiss() }
-                }
-            }
         }
     }
 }

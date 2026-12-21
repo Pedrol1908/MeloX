@@ -247,8 +247,8 @@ final class PlayerStore {
     /// Engine failures retried for this song before the unavailable alert.
     private var playbackRecoveryAttempts = 0
 
+    @ObservationIgnored
     private var currentPlaybackSource: PlaybackSource?
-    var isPlayingLocalFile: Bool { currentPlaybackSource?.url.isFileURL == true }
 
     @ObservationIgnored private var nextFileRead: Task<Void, Never>?
     @ObservationIgnored private var prefetchedSongID: Int?
@@ -890,28 +890,6 @@ final class PlayerStore {
         guard playbackQueue.select(index: index) else { return }
         hasRecordedCurrentStart = false
         await loadCurrentSong(autoplay: true, reportsToRoom: true)
-    }
-
-    func replayFromHistory(_ song: Song) async {
-        guard let current = currentSong, !queue.isEmpty else {
-            await play(song)
-            return
-        }
-        if current.id == song.id {
-            await playFromQueue(at: currentIndex)
-            return
-        }
-
-        // Promote an existing upcoming entry or insert a single replay.
-        // The rest of the queue keeps its order, including when shuffled.
-        if let position = upcomingQueueIndices.firstIndex(where: { queue[$0].id == song.id }) {
-            if position > 0 {
-                moveUpcomingQueueItems(fromOffsets: IndexSet(integer: position), toOffset: 0)
-            }
-        } else {
-            await playNext(song)
-        }
-        await next()
     }
 
     func addToPlaybackQueue(_ song: Song) {

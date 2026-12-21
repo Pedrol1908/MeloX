@@ -28,7 +28,6 @@ struct PlaylistDetailView: View {
     @State private var artworkPalette: ArtworkDetailPalette?
     @State private var blurredBackdropImage: CGImage?
     @State private var searchQuery = ""
-    @State private var showsDownloadedOnly = false
     @State private var loadedTrackOffset = 0
     @State private var isLoadingMoreTracks = false
     @State private var loadMoreTracksError: String?
@@ -70,18 +69,15 @@ struct PlaylistDetailView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            let localTracks = downloadedTracks
             PlaylistDetailContent(
                 playlist: displayedPlaylist,
-                downloadedTracks: localTracks,
-                clearDownloadFilter: { showsDownloadedOnly = false },
                 toplistSummary: prefersToplistLayout ? initialPlaylist : nil,
                 palette: resolvedPalette,
                 blurredBackdropImage: blurredBackdropImage,
                 searchQuery: searchQuery,
                 isLoading: isInitialLoading,
                 failureMessage: initialFailureMessage,
-                hasMoreTracks: localTracks == nil && hasMoreTracks && songToLocate == nil,
+                hasMoreTracks: hasMoreTracks && songToLocate == nil,
                 loadedTrackOffset: loadedTrackOffset,
                 isLoadingMoreTracks: isLoadingMoreTracks,
                 loadMoreTracksError: loadMoreTracksError,
@@ -94,11 +90,9 @@ struct PlaylistDetailView: View {
                 onRefresh: { await load() },
                 onLoadMore: { await loadMoreTracks() },
                 onPlayAll: { shuffled in
-                    await playAll(shuffled: shuffled, only: localTracks)
+                    await playAll(shuffled: shuffled)
                 },
-                onPlaySong: { song in
-                    await playAll(shuffled: false, startingAt: song, only: localTracks)
-                },
+                onPlaySong: { song in await playAll(shuffled: false, startingAt: song) },
                 onRemoveSong: library.canDelete(displayedPlaylist)
                     && !isLoadingMoreTracks && songToLocate == nil
                     ? { pendingRemoval = $0 }
@@ -191,7 +185,6 @@ struct PlaylistDetailView: View {
         }
         .onChange(of: downloadsEnabled) { _, isEnabled in
             if !isEnabled {
-                showsDownloadedOnly = false
                 downloadCoordinator.finishSelection()
             }
             updateTabViewBottomAccessoryVisibility()
@@ -299,20 +292,6 @@ struct PlaylistDetailView: View {
         settings.isContentFeatureEnabled(.downloads)
     }
 
-    // A nil result means the filter is off. An empty result must never
-    // fall back to the unfiltered playlist, including during playback.
-    private var downloadedTracks: [Song]? {
-        guard showsDownloadedOnly, downloadsEnabled, let playlist else { return nil }
-        // Use the full ID list and completed downloads, including automatic
-        // caches beyond the loaded pages. Keep the original playlist intact.
-        let local = Dictionary(downloads.downloadedSongs.map { ($0.id, $0) },
-                               uniquingKeysWith: { first, _ in first })
-        let songs = playlist.trackIDs.isEmpty
-            ? playlist.tracks.filter { local[$0.id] != nil }
-            : playlist.trackIDs.compactMap { local[$0.id] }
-        return filterMusicCollectionTracks(songs, query: searchQuery)
-    }
-
     private var artworkURL: URL? {
         displayedPlaylist.artworkURL ?? initialPlaylist.artworkURL
     }
@@ -414,13 +393,6 @@ struct PlaylistDetailView: View {
                 Divider()
 
                 if downloadsEnabled {
-                    Toggle(isOn: $showsDownloadedOnly) {
-                        Label("ui.playlists.downloaded_only", systemImage: "arrow.down.circle")
-                    }
-                    .disabled(self.playlist == nil || songToLocate != nil)
-                    .accessibilityIdentifier("playlist-downloaded-only")
-                }
-                if downloadsEnabled && !showsDownloadedOnly {
                     MusicCollectionDownloadMenuContent(
                         coordinator: downloadCoordinator,
                         downloadableSongCount:
@@ -429,8 +401,9 @@ struct PlaylistDetailView: View {
                             startDownloadAll(quality: quality)
                         }
                     )
+
+                    Divider()
                 }
-                if downloadsEnabled { Divider() }
 
                 Button {
                     library.toggle(playlist: playlist)
@@ -495,9 +468,6 @@ struct PlaylistDetailView: View {
     }
 
     private var currentSongID: Int? {
-        if showsDownloadedOnly, let id = player.currentSong?.id {
-            return downloadedTracks?.contains(where: { $0.id == id }) == true ? id : nil
-        }
         guard case .loaded = phase,
               let song = player.currentSong, let playlist,
               playlist.tracks.contains(where: { $0.id == song.id })
@@ -509,10 +479,6 @@ struct PlaylistDetailView: View {
     private func locateSong(_ songID: Int) async {
         defer { songToLocate = nil }
         locateErrorMessage = nil
-        if showsDownloadedOnly {
-            if currentSongID == songID { trackLocator.locate(songID) }
-            return
-        }
         guard var playlist else { return }
 
         do {
@@ -628,7 +594,7 @@ struct PlaylistDetailView: View {
     }
 
     private func loadMoreTracks() async {
-        guard !showsDownloadedOnly, let currentPlaylist = playlist,
+        guard let currentPlaylist = playlist,
               !isLoadingMoreTracks,
               !isRemovingTrack,
               songToLocate == nil,
@@ -681,10 +647,8 @@ struct PlaylistDetailView: View {
         )
     }
 
-    private func playAll(
-        shuffled: Bool, startingAt song: Song? = nil, only tracks: [Song]? = nil
-    ) async {
-        guard let currentPlaylist = playlist, tracks?.isEmpty != true,
+    private func playAll(shuffled: Bool, startingAt song: Song? = nil) async {
+        guard let currentPlaylist = playlist,
               !isPreparingPlayback else {
             return
         }
@@ -695,8 +659,8 @@ struct PlaylistDetailView: View {
 
         do {
             try await player.playCollection(
-                ids: tracks?.map(\.id) ?? currentPlaylist.trackIDs.map(\.id),
-                displayed: tracks ?? currentPlaylist.tracks,
+                ids: currentPlaylist.trackIDs.map(\.id),
+                displayed: currentPlaylist.tracks,
                 startingAt: song,
                 sourceID: currentPlaylist.id,
                 shuffled: shuffled

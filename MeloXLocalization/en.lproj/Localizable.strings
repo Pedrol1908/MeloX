@@ -1230,8 +1230,6 @@
 "ui.common.play_count" = "%ld Plays";
 "ui.error.music_content_load_failed" = "Could Not Load Music Content";
 "ui.downloads.downloading" = "Downloading";
-"ui.playlists.downloaded_only" = "Downloaded Only";
-"ui.player.from_device" = "Playing from device";
 "ui.downloads.downloaded" = "Downloaded";
 "ui.downloads.cancel" = "Cancel Download";
 "ui.downloads.download_song" = "Download Song";

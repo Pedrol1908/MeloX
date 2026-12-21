@@ -2,12 +2,11 @@
 import SwiftUI
 
 /// Runs only in the disposable simulator job. The host captures the entire
-/// display, including the sheet, before advancing to the next state.
+/// display before advancing to the next state.
 @MainActor
 struct ListeningPreviewProbe: View {
     @Environment(PlayerStore.self) private var player
     @Environment(AppSettings.self) private var settings
-    @Environment(LibraryStore.self) private var library
     @Environment(DownloadStore.self) private var downloads
     @Environment(LyricsStore.self) private var lyrics
     @State private var screen = 0
@@ -21,7 +20,6 @@ struct ListeningPreviewProbe: View {
                 NavigationStack {
                     PlaylistDetailView(toplist: PlaylistRouteContext(MeloXDesignPreview.toplist))
                 }
-            case 4: NowPlayingView()
             default: Color.black
             }
         }
@@ -35,21 +33,13 @@ struct ListeningPreviewProbe: View {
         settings.automaticCachePlaybackThreshold = 3
         await player.restore()
         await lyrics.load(for: player.currentSong)
-        for song in MeloXDesignPreview.songs.reversed() { library.recordRecentlyPlayed(song) }
-        let tracks = Array(MeloXDesignPreview.toplist.tracks.prefix(3))
-        downloads.start(tracks, quality: .standard)
         screen = 1
         await capture("scrub")
         log("Progress before release \(player.progress)")
         screen = 2
         await capture("queue")
-        await capture("history")
-        for _ in 0..<60 where !tracks.allSatisfy({ downloads.contains(songID: $0.id) }) {
-            try? await Task.sleep(for: .milliseconds(250))
-        }
-        log("Downloaded \(downloads.downloadedSongs.count) playlist tracks")
         screen = 3
-        await capture("downloads")
+        await capture("playlist")
 
         let song = Song(id: 80, name: "Local fixture", artists: [], durationMS: 12000)
         for i in 1...3 {
@@ -65,34 +55,26 @@ struct ListeningPreviewProbe: View {
             let ids = Array(1...1900)
             let displayed = ids.prefix(100).map { Song(id: $0, name: "Local fixture", artists: [], durationMS: 12000) }
             for i in 1...2 {
+                ListeningPreviewProbe.marks = []
                 let start = Date()
                 do {
                     try await player.playCollection(ids: ids, displayed: displayed, startingAt: song,
                                                     sourceID: 7, shuffled: i == 2)
                 } catch { log("Playback error \(error)") }
                 log("Replay \(i) playing \(player.isPlaying), local \(player.isPlayingLocalFile), start ms \(Int(Date().timeIntervalSince(start)*1000))")
+                let times = Self.marks.map { name, date in
+                    "\(name) \(Int(date.timeIntervalSince(start) * 1000))ms"
+                }
+                log("Timing \(i) " + times.joined(separator: ", "))
                 try? await Task.sleep(for: .seconds(1.5))
                 log("Replay \(i) progress \(player.estimatedProgress())")
             }
         }
 
-        if tracks.allSatisfy({ downloads.contains(songID: $0.id) }) {
-            await player.play(tracks[0], in: tracks)
-            let expected = player.unplayedQueueIndices.map { player.queue[$0].id }
-            if let id = expected.last, let target = tracks.first(where: { $0.id == id }) {
-                await player.replayFromHistory(target)
-                let remaining = player.unplayedQueueIndices.map { player.queue[$0].id }
-                log("Promoted existing \(player.currentSong?.id == id && remaining == Array(expected.dropLast()) && player.queue.count == 3)")
-                await player.replayFromHistory(song)
-                log("Inserted replay \(player.currentSong?.id == song.id && player.queue.count == 4 && player.isPlayingLocalFile)")
-                await player.next()
-                log("Returned to queue \(player.currentSong?.id == remaining.first && player.isPlayingLocalFile)")
-            }
-            screen = 4
-            await capture("local")
-        }
         log("DONE")
     }
+
+    static var marks: [(String, Date)] = []
 
     private func capture(_ name: String) async {
         try? await Task.sleep(for: .seconds(2.2))

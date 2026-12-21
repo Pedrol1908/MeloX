@@ -111,9 +111,6 @@ struct Session { func updateQueue(index: Int, count: Int) {} }
     // START
     // COMPLETE
 }
-func filterMusicCollectionTracks(_ tracks: [Song], query: String) -> [Song] {
-    tracks.filter { query.isEmpty || $0.name.contains(query) }
-}
 struct Track {let id:Int}
 struct Playlist {let id=7; let trackIDs=(1...1900).map(Track.init); let tracks=(1...100).map{Song(id:$0)}}
 @MainActor final class View {
@@ -122,14 +119,6 @@ struct Playlist {let id=7; let trackIDs=(1...1900).map(Track.init); let tracks=(
     var playbackErrorMessage: String?
     let player: Player
     init(_ p:Player) {player=p}
-    var downloads: Downloads { player.downloads }
-    var showsDownloadedOnly = false
-    var downloadsEnabled = true
-    var searchQuery = ""
-    // FILTER
-    func playFiltered(_ shuffled: Bool = false) async {
-        await playAll(shuffled:shuffled,only:downloadedTracks)
-    }
     // HANDLER
     func tap() async {await playAll(shuffled:false,startingAt:Song(id:80))}
 }
@@ -173,23 +162,6 @@ struct Playlist {let id=7; let trackIDs=(1...1900).map(Track.init); let tracks=(
         await r.collectionTask?.value
         precondition(r.playbackQueue.currentSong?.id == 80)
         precondition(r.playbackQueue.persistedShuffleOrder.sorted() == Array(ids.indices))
-        let filtered = Player(downloads,s)
-        let screen = View(filtered)
-        precondition(screen.downloadedTracks == nil)
-        screen.showsDownloadedOnly = true
-        downloads.start(Song(id:1701,name:"late"),quality:1)
-        downloads.start(Song(id:2000,name:"excluded"),quality:1)
-        precondition(screen.downloadedTracks?.map(\.id) == [80,1701])
-        await screen.playFiltered(true)
-        precondition(filtered.queue.map(\.id) == [80,1701] && filtered.isShuffled)
-        screen.searchQuery = "late"
-        await screen.playFiltered()
-        precondition(filtered.queue.map(\.id) == [1701])
-        screen.searchQuery = "not present"
-        await screen.playFiltered()
-        precondition(screen.downloadedTracks?.isEmpty == true && filtered.queue.map(\.id) == [1701])
-        precondition(filtered.api.requests == 0)
-        print("PASS: downloads beyond page one, original order, filtered shuffle, search and empty result")
         var links = Set<Int>()
         let songs = ids.map {Song(id:$0)}
         var queue=PlaybackQueue()
@@ -264,7 +236,6 @@ class PlaybackTests(unittest.TestCase):
         code = code.replace("// LOCAL", method(downloads, "    func localPlaybackSource("))
         code = code.replace("// START", method(player, "    func playCollection("))
         code = code.replace("// COMPLETE", method(player, "    private func completeCollection("))
-        code = code.replace("// FILTER", method(view, "    private var downloadedTracks:").replace("private var", "var", 1))
         code = code.replace("// HANDLER", method(view, "    private func playAll("))
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)

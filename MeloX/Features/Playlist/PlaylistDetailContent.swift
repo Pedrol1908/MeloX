@@ -2,8 +2,6 @@ import SwiftUI
 
 struct PlaylistDetailContent: View {
     let playlist: Playlist
-    let downloadedTracks: [Song]?
-    let clearDownloadFilter: () -> Void
     let toplistSummary: Playlist?
     let palette: ArtworkDetailPalette
     let blurredBackdropImage: CGImage?
@@ -34,7 +32,6 @@ struct PlaylistDetailContent: View {
     }
 
     var body: some View {
-        let tracks = downloadedTracks ?? playlist.tracks
         MusicCollectionDetailLayoutView(
             palette: palette,
             blurredBackdropImage: blurredBackdropImage,
@@ -44,7 +41,6 @@ struct PlaylistDetailContent: View {
             if usesToplistLayout {
                 ToplistDetailHero(
                     playlist: playlist,
-                    tracks: tracks,
                     summary: toplistSummary,
                     artworkURL: artworkURL,
                     palette: palette,
@@ -58,7 +54,7 @@ struct PlaylistDetailContent: View {
                     subtitle: playlist.creator?.nickname ?? L10n.string("ui.service.netease_cloud_music"),
                     metadataText: standardMetadata,
                     descriptionText: playlist.nonemptyDescription,
-                    tracks: tracks,
+                    tracks: playlist.tracks,
                     sourceID: playlist.id,
                     isSaved: library.contains(playlist: playlist),
                     isPreparingPlayback: isPreparingPlayback,
@@ -70,25 +66,9 @@ struct PlaylistDetailContent: View {
             }
 
         } tracks: {
-            if let downloadedTracks {
-                Button(action: clearDownloadFilter) {
-                    HStack(spacing: 8) {
-                        Label("ui.downloads.downloaded", systemImage: "arrow.down.circle.fill")
-                        Text(L10n.format("ui.common.song_count", downloadedTracks.count))
-                            .foregroundStyle(.secondary)
-                        Image(systemName: "xmark.circle.fill").accessibilityHidden(true)
-                    }
-                    .font(.subheadline.weight(.medium))
-                }
-                .buttonStyle(.glass)
-                .accessibilityHint("ui.common.clear")
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 8)
-            }
             MusicCollectionTrackContent(
-                tracks: tracks,
-                searchQuery: downloadedTracks == nil ? searchQuery : "",
+                tracks: playlist.tracks,
+                searchQuery: searchQuery,
                 sourceID: playlist.id,
                 loadingTitle: usesToplistLayout
                     ? L10n.string("ui.toplists.loading")
@@ -263,7 +243,6 @@ struct StandardMusicCollectionDetailHero: View {
 
 private struct ToplistDetailHero: View {
     let playlist: Playlist
-    let tracks: [Song]
     let summary: Playlist?
     let artworkURL: URL?
     let palette: ArtworkDetailPalette
@@ -282,7 +261,7 @@ private struct ToplistDetailHero: View {
                 subtitle: creatorName,
                 metadataText: [updateText, L10n.format("ui.common.song_count", playlist.trackCount)].compactMap { $0 }.joined(separator: " · "),
                 descriptionText: descriptionText,
-                tracks: tracks,
+                tracks: playlist.tracks,
                 sourceID: playlist.id,
                 isSaved: library.contains(playlist: playlist),
                 isPreparingPlayback: isPreparingPlayback,
@@ -331,7 +310,7 @@ private struct ToplistDetailHero: View {
             }
 
             MusicCollectionPrimaryActions(
-                tracks: tracks,
+                tracks: playlist.tracks,
                 sourceID: playlist.id,
                 isSaved: library.contains(playlist: playlist),
                 isPreparingPlayback: isPreparingPlayback,

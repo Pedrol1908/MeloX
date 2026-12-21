@@ -26,17 +26,28 @@ replace("MeloX/Features/Player/NowPlaying/NowPlayingControls.swift",
             }
         }
         .onDisappear { scrub.cancel() }""")
-replace("MeloX/Features/Player/NowPlaying/NowPlayingQueuePage.swift",
-        ".sheet(isPresented: $showsHistory) {", """
-        .task {
-            await ListeningPreviewProbe.waitForCapture("queue")
-            if !Task.isCancelled { showsHistory = true }
-        }
-        .sheet(isPresented: $showsHistory) {""")
-replace("MeloX/Features/Playlist/PlaylistDetailView.swift",
-        "playlist = MeloXDesignPreview.toplist", """
-            showsDownloadedOnly = true
-            playlist = MeloXDesignPreview.toplist""")
+session = Path("MeloX/Core/Playback/Session/PlayerStore.swift")
+s = session.read_text()
+a = s.index("    private func loadCurrentSong(")
+b = s.index("    private func playbackSourceRetryingTransientFailure", a)
+body = s[a:b]
+for call, event in [
+    ("engine.unload()", "unload"),
+    ("nowPlayingSession.setSong(", "nowPlaying"),
+    ("let source: PlaybackSource", "resolve"),
+    ("await engine.load(", "load"),
+]:
+    assert body.count(call) == 1
+    body = body.replace(call, 'ListeningPreviewProbe.marks.append(("' + event + '", Date()))\n        ' + call)
+session.write_text(s[:a] + body + s[b:] + """
+extension PlayerStore {
+    var isPlayingLocalFile: Bool { isUsingDownloadedSource && currentPlaybackSource?.url.isFileURL == true }
+}
+""")
+replace("MeloX/Core/Playback/Engine/AudioPlaybackEngine.swift",
+        "_ = await activeDeck.load(source, startAt: target, autoplay: autoplay)",
+        """ListeningPreviewProbe.marks.append(("sessionActive", Date()))
+        _ = await activeDeck.load(source, startAt: target, autoplay: autoplay)""")
 p=Path("MeloX/Core/Networking/NeteaseAPI.swift")
 s=p.read_text()
 a=s.index("    func downloadSource(")
@@ -71,7 +82,7 @@ launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/melox
 echo "$launch"
 pid=$(echo "$launch"|awk '{print $2}')
 for i in {1..150}; do
-    for name in scrub queue history downloads local; do
+    for name in scrub queue playlist; do
         if [[ ! -e "$docs/$name.done" ]] && grep -qs "^Capture $name$" "$docs/report.txt"; then
             xcrun simctl io "$device" screenshot "build/probe/$name.png"
             touch "$docs/$name.done"
@@ -95,11 +106,9 @@ python3 - <<'PY'
 from pathlib import Path
 import re
 r = Path("build/probe/report.txt").read_text()
-for name in ("scrub", "queue", "history", "downloads", "local"):
+for name in ("scrub", "queue", "playlist"):
     assert Path(f"build/probe/{name}.png").stat().st_size > 10000
-for line in ("Progress before release 36", "Downloaded 3 playlist tracks", "Promoted existing true",
-             "Inserted replay true", "Returned to queue true"):
-    assert line in r, line
+assert "Progress before release 36" in r
 for i in (1, 2):
     assert f"Recorded play {i}, downloading false, local false" in r
     assert f"Replay {i} playing true, local true" in r
