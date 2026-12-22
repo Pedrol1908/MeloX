@@ -46,6 +46,11 @@ jobs:
           done
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
+          # Some runner images only include the Metal launcher.
+          if ! xcrun metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+            xcrun metal --version
+          fi
       - name: Capture iPhone previews and run applicable checks
         env:
           MELOX_LIBRARY_PREVIEW_ONLY: ${{ startsWith(inputs.mode, 'library') }}
