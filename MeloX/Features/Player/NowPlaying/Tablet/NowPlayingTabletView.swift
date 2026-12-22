@@ -18,6 +18,7 @@ struct NowPlayingTabletView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
+            #if compiler(>=6.4)
             if #available(iOS 27.1, *), hasDisplayDivision {
                 NowPlayingAdaptiveView(
                     page: $page,
@@ -32,16 +33,23 @@ struct NowPlayingTabletView: View {
                     onLyricsContentPrepared: onLyricsContentPrepared
                 )
             } else {
-                GeometryReader { proxy in
-                    let layout = NowPlayingTabletLayout(viewport: proxy.size)
-
-                    standardPlayer(layout: layout)
-                        .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
-                        .clipped()
-                }
-                .transition(.opacity)
+                standardLayout
             }
+            #else
+            standardLayout
+            #endif
         }
+    }
+
+    private var standardLayout: some View {
+        GeometryReader { proxy in
+            let layout = NowPlayingTabletLayout(viewport: proxy.size)
+
+            standardPlayer(layout: layout)
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+                .clipped()
+        }
+        .transition(.opacity)
     }
 
     private func standardPlayer(layout: NowPlayingTabletLayout) -> some View {

@@ -17,6 +17,7 @@ struct SkylineLyricsView: View {
 
     var body: some View {
         Group {
+            #if compiler(>=6.4)
             if #available(iOS 27.1, *) {
                 ArrangementView {
                     focusedLyrics
@@ -25,11 +26,11 @@ struct SkylineLyricsView: View {
                 }
                 .arrangementViewStyle(.overlay)
             } else {
-                ZStack {
-                    ambientLyrics
-                    focusedLyrics
-                }
+                stackedLyrics
             }
+            #else
+            stackedLyrics
+            #endif
         }
         .background {
             skylineBackground
@@ -69,6 +70,13 @@ struct SkylineLyricsView: View {
             withAnimation(accessibilityReduceMotion ? nil : .easeOut(duration: 0.3)) {
                 controlsAreVisible = false
             }
+        }
+    }
+
+    private var stackedLyrics: some View {
+        ZStack {
+            ambientLyrics
+            focusedLyrics
         }
     }
 

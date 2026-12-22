@@ -10,6 +10,7 @@ on:
         options:
           - all
           - device
+          - device-xcode26
           - library
         default: all
 
@@ -22,7 +23,7 @@ concurrency:
 
 jobs:
   simulator:
-    if: inputs.mode != 'device'
+    if: inputs.mode != 'device' && inputs.mode != 'device-xcode26'
     runs-on: xcode-27
     timeout-minutes: 55
     steps:
@@ -31,14 +32,19 @@ jobs:
           persist-credentials: false
       - &select-xcode
         name: Select Xcode
+        env:
+          MODE: ${{ inputs.mode }}
         run: |
-          for app in /Applications/Xcode_27.1.app /Applications/Xcode_27.1.0.app /Applications/Xcode.app; do
+          version=27.1
+          if [[ "$MODE" == "device-xcode26" ]]; then version=26.6; fi
+          for app in "/Applications/Xcode_${version}.app" "/Applications/Xcode_${version}.0.app" /Applications/Xcode.app; do
             if [[ -d "$app" ]]; then
               sudo xcode-select -s "$app/Contents/Developer"
               break
             fi
           done
           xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
       - name: Capture iPhone previews and run applicable checks
         env:
           MELOX_LIBRARY_PREVIEW_ONLY: ${{ inputs.mode == 'library' }}
@@ -54,8 +60,8 @@ jobs:
 
   ipa:
     if: inputs.mode != 'library'
-    # Keep tests and packaging on one runner so no second reservation is needed.
-    runs-on: xcode-27
+    # The optional Intel build uses iOS 26 layouts. Default builds keep iOS 27.1 support.
+    runs-on: ${{ inputs.mode == 'device-xcode26' && 'macos-26-intel' || 'xcode-27' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6

@@ -1,5 +1,6 @@
 import SwiftUI
 
+#if compiler(>=6.4)
 @available(iOS 27.1, *)
 struct NowPlayingAdaptiveView: View {
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
@@ -150,3 +151,4 @@ struct NowPlayingAdaptiveView: View {
         .accessibilityAddTraits(page == destination ? .isSelected : [])
     }
 }
+#endif

@@ -143,6 +143,7 @@ struct NowPlayingView: View {
         } action: { size in
             viewportSize = size
         }
+        #if compiler(>=6.4)
         .onGeometryChange(for: Bool.self) { proxy in
             if #available(iOS 27.1, *) {
                 // Keep the inner-display layout stable while the fold flattens.
@@ -153,6 +154,7 @@ struct NowPlayingView: View {
         } action: { hasDivision in
             hasDisplayDivision = hasDivision
         }
+        #endif
         .background {
             NowPlayingLyricSynchronizer(
                 lyrics: lyrics,
