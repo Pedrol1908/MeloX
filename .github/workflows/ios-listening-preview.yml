@@ -4,22 +4,27 @@ on:
     branches: [dev]
   workflow_dispatch:
     inputs:
-      library_preview_only:
-        description: Capture the iPhone library screens without rebuilding the IPA
-        type: boolean
-        default: false
+      mode:
+        description: iOS preview tasks
+        type: choice
+        options:
+          - all
+          - device
+          - library
+        default: all
 
 permissions:
   contents: read
 
 concurrency:
-  group: ios-listening-preview-${{ github.ref }}
+  group: ios-listening-preview-${{ github.ref }}-${{ inputs.mode || 'all' }}
   cancel-in-progress: true
 
 jobs:
   tests:
-    if: ${{ !inputs.library_preview_only }}
-    runs-on: xcode-27
+    if: inputs.mode != 'library'
+    # These checks use command-line Swift only. Reserve Xcode 27 for the app.
+    runs-on: macos-26
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v6
@@ -37,6 +42,7 @@ jobs:
         run: python3 Tools/Tests/test_ios_search.py
 
   simulator:
+    if: inputs.mode != 'device'
     runs-on: xcode-27
     timeout-minutes: 55
     steps:
@@ -55,7 +61,7 @@ jobs:
           xcodebuild -version
       - name: Capture iPhone previews and run applicable checks
         env:
-          MELOX_LIBRARY_PREVIEW_ONLY: ${{ inputs.library_preview_only }}
+          MELOX_LIBRARY_PREVIEW_ONLY: ${{ inputs.mode == 'library' }}
         run: bash Tools/Tests/preview_simulator.sh
       - uses: actions/upload-artifact@v7
         if: always()
