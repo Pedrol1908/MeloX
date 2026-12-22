@@ -21,26 +21,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  tests:
-    if: inputs.mode != 'library'
-    # These checks use command-line Swift only. Reserve Xcode 27 for the app.
-    runs-on: macos-26
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - name: Check slider cancellation and seek
-        run: |
-          swiftc -parse-as-library MeloXShared/Playback/PlaybackScrub.swift Tests/Playback/TabletMiniPlayerScrubChecks.swift -o "$RUNNER_TEMP/scrub"
-          "$RUNNER_TEMP/scrub"
-      - name: Check queue, shuffle and offline replay
-        run: python3 Tools/Tests/test_playback_queue.py
-      - name: Check song changes
-        run: python3 Tools/Tests/test_playback_song_switch.py
-      - name: Check first suggestion, stale responses and song ordering
-        run: python3 Tools/Tests/test_ios_search.py
-
   simulator:
     if: inputs.mode != 'device'
     runs-on: xcode-27
@@ -73,7 +53,8 @@ jobs:
           retention-days: 7
 
   ipa:
-    needs: tests
+    if: inputs.mode != 'library'
+    # Keep tests and packaging on one runner so no second reservation is needed.
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
@@ -82,6 +63,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - *select-xcode
+      - name: Check slider cancellation and seek
+        run: |
+          swiftc -parse-as-library MeloXShared/Playback/PlaybackScrub.swift Tests/Playback/TabletMiniPlayerScrubChecks.swift -o "$RUNNER_TEMP/scrub"
+          "$RUNNER_TEMP/scrub"
+      - name: Check queue, shuffle and offline replay
+        run: python3 Tools/Tests/test_playback_queue.py
+      - name: Check song changes
+        run: python3 Tools/Tests/test_playback_song_switch.py
+      - name: Check first suggestion, stale responses and song ordering
+        run: python3 Tools/Tests/test_ios_search.py
+
       - name: Build unsigned device packages
         env:
           RELEASE_NOTES_CURRENT_REF: ${{ github.sha }}
