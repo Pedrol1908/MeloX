@@ -1,7 +1,7 @@
 name: MeloX iOS listening preview
 on:
   push:
-    branches: [codex/ios-listening-preview, codex/ios-buffering-search-fixes]
+    branches: [dev]
 
 permissions:
   contents: read
