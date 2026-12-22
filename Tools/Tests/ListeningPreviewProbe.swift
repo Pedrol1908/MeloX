@@ -144,6 +144,9 @@ struct ListeningPreviewProbe: View {
             precondition(restored.style == .photo && restored.photoURL != nil)
             precondition(restored.photoURL == preferences.photoURL)
             let url = restored.photoURL!
+            let photo = FavoritesCoverSource(style: .photo, photo: url, playlist: nil, songs: [])
+            let decoded = await photo.image()
+            precondition(decoded?.cgImage != nil, "Saved cover could not be decoded")
             await capture("favorites-photo")
             do {
                 try await preferences.setPhoto(Data([1, 2, 3]))

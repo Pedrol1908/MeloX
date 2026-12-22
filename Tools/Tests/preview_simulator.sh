@@ -189,6 +189,31 @@ if ! grep -qs DONE build/probe/report.txt; then
   find "$HOME/Library/Logs/DiagnosticReports" -name 'MeloX*.ips' -exec cp {} build/probe/ \;
   if kill -0 "$pid" 2>/dev/null; then sample "$pid" 1 -file build/probe/sample.txt || true; fi
 fi
+# The custom cover fixture is a bright red logo with a white note. Saving
+# its file alone does not prove the header has replaced its placeholder.
+swift - <<'SWIFT'
+import AppKit
+let url = URL(fileURLWithPath: "build/probe/favorites-photo.png")
+let data = try Data(contentsOf: url)
+let screenshot = NSBitmapImageRep(data: data)!.cgImage!
+let w = screenshot.width
+let h = screenshot.height
+let region = CGRect(x: w / 4, y: h / 4, width: w / 2, height: h / 4)
+let image = NSBitmapImageRep(cgImage: screenshot.cropping(to: region)!)
+var red = 0
+var white = 0
+var total = 0
+for x in stride(from: 0, to: image.pixelsWide, by: 12) {
+    for y in stride(from: 0, to: image.pixelsHigh, by: 12) {
+        guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+        total += 1
+        if color.redComponent > 0.8 && color.greenComponent < 0.62 && color.blueComponent < 0.62 { red += 1 }
+        if min(color.redComponent, color.greenComponent, color.blueComponent) > 0.9 { white += 1 }
+    }
+}
+print("Custom cover pixels", red, white, total)
+precondition(total > 0 && red * 4 > total && white * 25 > total, "Custom cover did not render")
+SWIFT
 python3 - <<'PY'
 from pathlib import Path
 import os, re

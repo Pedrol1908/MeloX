@@ -144,21 +144,22 @@ actor ArtworkAccentColorProvider {
         }
     }
 
-    // Local photos and mosaics have already been decoded by the cover view.
-    func detailAssets(forImage image: CGImage) -> ArtworkDetailAssets {
-        makeDetailAssets(from: CIImage(cgImage: image))
+    // A static header needs only the average color and blur, not the animated palette.
+    func backdropAssets(forImage image: CGImage) -> ArtworkDetailAssets {
+        makeDetailAssets(from: CIImage(cgImage: image), includesFlowingLight: false)
     }
 
-    private func makeDetailAssets(from image: CIImage) -> ArtworkDetailAssets {
+    private func makeDetailAssets(
+        from image: CIImage,
+        includesFlowingLight: Bool = true
+    ) -> ArtworkDetailAssets {
         let preparedImage = downsampled(image)
         return ArtworkDetailAssets(
             palette: makeDetailPalette(
                 from: averageColor(of: preparedImage)
             ),
-            flowingLightPalette:
-                makeFlowingLightPalette(
-                    from: preparedImage
-                ),
+            flowingLightPalette: includesFlowingLight
+                ? makeFlowingLightPalette(from: preparedImage) : .fallback,
             blurredBackdropImage: makeBlurredBackdrop(
                 from: preparedImage
             )

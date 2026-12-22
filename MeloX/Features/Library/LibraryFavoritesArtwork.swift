@@ -81,8 +81,13 @@ struct LibraryFavoritesArtwork: View {
 
     @Environment(LibraryStore.self) private var library
     @Environment(AppSettings.self) private var settings
-    @State private var image: UIImage?
-    @State private var loadedSource: FavoritesCoverSource?
+    private struct Cover {
+        let source: FavoritesCoverSource
+        let image: UIImage
+        var backdropReady = false
+    }
+
+    @State private var cover: Cover?
 
     var body: some View {
         let preferences = settings.favoritesCover
@@ -93,8 +98,8 @@ struct LibraryFavoritesArtwork: View {
         Color.secondary.opacity(0.12)
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                if let image, loadedSource == source {
-                    Image(uiImage: image).resizable().scaledToFill()
+                if let cover, cover.source == source {
+                    Image(uiImage: cover.image).resizable().scaledToFill()
                 } else {
                     Image(systemName: "music.note")
                         .resizable().scaledToFit()
@@ -105,18 +110,21 @@ struct LibraryFavoritesArtwork: View {
             .clipShape(.rect(cornerRadius: cornerRadius))
             .accessibilityHidden(true)
             .task(id: source) {
-                if loadedSource == source, image != nil { return }
-                let loaded = await source.image()
-                guard !Task.isCancelled else { return }
-                image = loaded
-                if let onBackdropChange, let cgImage = loaded?.cgImage {
-                    let assets = await ArtworkAccentColorProvider.shared.detailAssets(forImage: cgImage)
+                if cover?.source != source {
+                    let loaded = await source.image()
                     guard !Task.isCancelled else { return }
-                    onBackdropChange(assets)
-                } else {
-                    onBackdropChange?(nil)
+                    // Display the decoded cover before sampling the background.
+                    cover = loaded.map { Cover(source: source, image: $0) }
                 }
-                loadedSource = source
+                guard let onBackdropChange, cover?.backdropReady != true else { return }
+                guard let cgImage = cover?.image.cgImage else {
+                    onBackdropChange(nil)
+                    return
+                }
+                let assets = await ArtworkAccentColorProvider.shared.backdropAssets(forImage: cgImage)
+                guard !Task.isCancelled, cover?.source == source else { return }
+                cover?.backdropReady = true
+                onBackdropChange(assets)
             }
     }
 }
