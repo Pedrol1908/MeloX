@@ -533,6 +533,7 @@ final class AppSettings {
     }
 
     let navigationLayout: NavigationTabLayout
+    let favoritesCover: FavoritesCoverPreferences
 
     var embeddedLibraryPages: [LibraryPage] {
         navigationLayout[.library].visibleItems.filter(isNavigationTabEnabled).compactMap(\.libraryPage)
@@ -1337,6 +1338,7 @@ final class AppSettings {
             rawValue: defaults.string(forKey: Key.lastLibraryPage) ?? ""
         ) ?? .songs
         navigationLayout = NavigationTabLayout(defaults: defaults)
+        favoritesCover = FavoritesCoverPreferences(defaults: defaults)
         musicArea = defaults.string(forKey: Key.area) ?? "ALL"
         showPlayCount = defaults.object(forKey: Key.showPlayCount) as? Bool ?? true
         playerBackgroundStyle = PlayerBackgroundStyle(

@@ -1,25 +1,122 @@
+import Nuke
 import SwiftUI
+import UIKit
 
-/// The NetEase liked-songs playlist has no user-editable cover.
+/// Only the visible library page is inspected. Never load more tracks to build a cover.
+struct FavoritesCoverSource: Equatable {
+    let style: FavoritesCoverStyle
+    let photo: URL?
+    let playlist: URL?
+    let albums: [URL]
+
+    init(style: FavoritesCoverStyle, photo: URL?, playlist: URL?, songs: [Song]) {
+        self.style = style
+        self.photo = style == .photo ? photo : nil
+        self.playlist = playlist
+        var result: [URL] = []
+        var ids: Set<Int> = []
+        for song in songs {
+            guard let album = song.album, let url = album.artworkURL(dimension: 768),
+                  !result.contains(url), album.id <= 0 || ids.insert(album.id).inserted else { continue }
+            result.append(url)
+            if style != .collage || result.count == 4 { break }
+        }
+        albums = result
+    }
+
+    func image() async -> UIImage? {
+        if let photo {
+            let data = await Task.detached(priority: .userInitiated) { try? Data(contentsOf: photo) }.value
+            if let data, let image = UIImage(data: data) { return image }
+        }
+        if style == .playlist, let playlist, let image = await load(playlist) {
+            return image
+        }
+        if style == .collage, albums.count == 4 {
+            async let a = load(albums[0])
+            async let b = load(albums[1])
+            async let c = load(albums[2])
+            async let d = load(albums[3])
+            let images = await [a, b, c, d]
+            let tiles = images.compactMap { $0 }
+            guard !Task.isCancelled else { return nil }
+            if tiles.count == 4 { return mosaic(tiles) }
+            if let first = tiles.first { return first }
+        } else if let first = albums.first, let image = await load(first) {
+            return image
+        }
+        if style != .playlist, let playlist { return await load(playlist) }
+        return nil
+    }
+
+    private func load(_ url: URL) async -> UIImage? {
+        guard !Task.isCancelled else { return nil }
+        return try? await ImagePipeline.shared.image(for: ImageRequest(url: url))
+    }
+
+    private func mosaic(_ tiles: [UIImage]) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let side: CGFloat = 360
+        let size = CGSize(width: side * 2, height: side * 2)
+        return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
+            for (index, image) in tiles.enumerated() {
+                let cell = CGRect(x: CGFloat(index % 2) * side, y: CGFloat(index / 2) * side,
+                                  width: side, height: side)
+                let scale = side / max(1, min(image.size.width, image.size.height))
+                let w = image.size.width * scale
+                let h = image.size.height * scale
+                renderer.cgContext.saveGState()
+                renderer.cgContext.clip(to: cell)
+                image.draw(in: CGRect(x: cell.midX - w / 2, y: cell.midY - h / 2, width: w, height: h))
+                renderer.cgContext.restoreGState()
+            }
+        }
+    }
+}
+
 struct LibraryFavoritesArtwork: View {
-    @Environment(\.colorScheme) private var colorScheme
+    var cornerRadius: CGFloat = 12
+    var onBackdropChange: ((ArtworkDetailAssets?) -> Void)? = nil
+
+    @Environment(LibraryStore.self) private var library
+    @Environment(AppSettings.self) private var settings
+    @State private var image: UIImage?
+    @State private var loadedSource: FavoritesCoverSource?
 
     var body: some View {
-        GeometryReader { proxy in
-            let side = min(proxy.size.width, proxy.size.height)
-            let shape = RoundedRectangle(cornerRadius: side * 0.075, style: .continuous)
-            shape
-                .fill(colorScheme == .dark ? Color(uiColor: .systemGray5) : Color(white: 0.93))
-                .overlay {
-                    Image(systemName: "star.fill")
-                        .resizable()
-                        .scaledToFit()
-                        .foregroundStyle(Color(red: 1, green: 0.15, blue: 0.28))
-                        .frame(width: side * 0.54, height: side * 0.54)
+        let preferences = settings.favoritesCover
+        let source = FavoritesCoverSource(
+            style: preferences.style, photo: preferences.photoURL,
+            playlist: library.likedPlaylistArtworkURL, songs: library.favoriteSongs
+        )
+        Color.secondary.opacity(0.12)
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if let image, loadedSource == source {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    Image(systemName: "music.note")
+                        .resizable().scaledToFit()
+                        .foregroundStyle(.secondary)
+                        .scaleEffect(0.42)
                 }
-                .overlay { shape.strokeBorder(.primary.opacity(0.06), lineWidth: 0.5) }
-        }
-        .aspectRatio(1, contentMode: .fit)
-        .accessibilityHidden(true)
+            }
+            .clipShape(.rect(cornerRadius: cornerRadius))
+            .accessibilityHidden(true)
+            .task(id: source) {
+                if loadedSource == source, image != nil { return }
+                let loaded = await source.image()
+                guard !Task.isCancelled else { return }
+                image = loaded
+                if let onBackdropChange, let cgImage = loaded?.cgImage {
+                    let assets = await ArtworkAccentColorProvider.shared.detailAssets(forImage: cgImage)
+                    guard !Task.isCancelled else { return }
+                    onBackdropChange(assets)
+                } else {
+                    onBackdropChange?(nil)
+                }
+                loadedSource = source
+            }
     }
 }

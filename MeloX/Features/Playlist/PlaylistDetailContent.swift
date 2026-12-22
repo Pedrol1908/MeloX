@@ -200,8 +200,31 @@ struct StandardMusicCollectionDetailHero: View {
     }
 
     private var standardHero: some View {
-        VStack(spacing: 0) {
+        MusicCollectionPhoneHeader(title: title, subtitle: subtitle, metadataText: metadataText) {
             ArtworkImage(url: artworkURL, cornerRadius: 12)
+        } actions: {
+            MusicCollectionPrimaryActions(
+                tracks: tracks,
+                sourceID: sourceID,
+                isSaved: isSaved,
+                isPreparingPlayback: isPreparingPlayback,
+                onToggleSaved: onToggleSaved,
+                onPlayAll: onPlayAll
+            )
+        }
+    }
+}
+
+struct MusicCollectionPhoneHeader<Artwork: View, Actions: View>: View {
+    let title: String
+    let subtitle: String
+    let metadataText: String
+    @ViewBuilder let artwork: () -> Artwork
+    @ViewBuilder let actions: () -> Actions
+
+    var body: some View {
+        VStack(spacing: 0) {
+            artwork()
                 .containerRelativeFrame(.horizontal) { width, _ in
                     min(width * 0.68, 300)
                 }
@@ -225,14 +248,7 @@ struct StandardMusicCollectionDetailHero: View {
                 .lineLimit(1)
                 .padding(.top, 7)
 
-            MusicCollectionPrimaryActions(
-                tracks: tracks,
-                sourceID: sourceID,
-                isSaved: isSaved,
-                isPreparingPlayback: isPreparingPlayback,
-                onToggleSaved: onToggleSaved,
-                onPlayAll: onPlayAll
-            )
+            actions()
                 .padding(.top, 17)
         }
         .frame(maxWidth: .infinity)
@@ -358,6 +374,43 @@ struct MusicCollectionPrimaryActions: View {
     let onPlayAll: ((Bool) async -> Void)?
 
     @Environment(PlayerStore.self) private var player
+
+    var body: some View {
+        MusicCollectionActionBar(
+            isPreparingPlayback: isPreparingPlayback,
+            isEmpty: tracks.isEmpty,
+            play: { shuffled in
+                Task {
+                    if let onPlayAll {
+                        await onPlayAll(shuffled)
+                    } else {
+                        await player.playAll(tracks, sourceID: sourceID, shuffled: shuffled)
+                    }
+                }
+            }
+        ) {
+            Button(action: onToggleSaved) {
+                Image(
+                    systemName: isSaved ? "checkmark" : "plus"
+                )
+                .font(.title2.weight(.semibold))
+                .frame(width: 30, height: 30)
+            }
+            .accessibilityLabel(
+                isSaved
+                    ? L10n.string("ui.common.unfavorite")
+                    : L10n.string("ui.common.favorite")
+            )
+        }
+    }
+}
+
+struct MusicCollectionActionBar<Trailing: View>: View {
+    let isPreparingPlayback: Bool
+    let isEmpty: Bool
+    let play: (Bool) -> Void
+    @ViewBuilder let trailing: () -> Trailing
+
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.musicCollectionDetailMetrics) private var detailMetrics
 
@@ -365,17 +418,7 @@ struct MusicCollectionPrimaryActions: View {
         GlassEffectContainer(spacing: detailMetrics.usesAdaptiveHeader ? 10 : 14) {
             HStack(spacing: detailMetrics.usesAdaptiveHeader ? 10 : 14) {
                 Button {
-                    Task {
-                        if let onPlayAll {
-                            await onPlayAll(true)
-                        } else {
-                            await player.playAll(
-                                tracks,
-                                sourceID: sourceID,
-                                shuffled: true
-                            )
-                        }
-                    }
+                    play(true)
                 } label: {
                     Image(systemName: "shuffle")
                         .font(.title2.weight(.semibold))
@@ -384,20 +427,11 @@ struct MusicCollectionPrimaryActions: View {
                 .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
                 .controlSize(detailMetrics.usesAdaptiveHeader ? .regular : .large)
-                .disabled(tracks.isEmpty || isPreparingPlayback)
+                .disabled(isEmpty || isPreparingPlayback)
                 .accessibilityLabel("ui.player.shuffle")
 
                 Button {
-                    Task {
-                        if let onPlayAll {
-                            await onPlayAll(false)
-                        } else {
-                            await player.playAll(
-                                tracks,
-                                sourceID: sourceID
-                            )
-                        }
-                    }
+                    play(false)
                 } label: {
                     Group {
                         if isPreparingPlayback {
@@ -417,23 +451,12 @@ struct MusicCollectionPrimaryActions: View {
                 .controlSize(detailMetrics.usesAdaptiveHeader ? .regular : .large)
                 .tint(primaryActionBackground)
                 .foregroundStyle(primaryActionForeground)
-                .disabled(tracks.isEmpty || isPreparingPlayback)
+                .disabled(isEmpty || isPreparingPlayback)
 
-                Button(action: onToggleSaved) {
-                    Image(
-                        systemName: isSaved ? "checkmark" : "plus"
-                    )
-                    .font(.title2.weight(.semibold))
-                    .frame(width: 30, height: 30)
-                }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .controlSize(detailMetrics.usesAdaptiveHeader ? .regular : .large)
-                .accessibilityLabel(
-                    isSaved
-                        ? L10n.string("ui.common.unfavorite")
-                        : L10n.string("ui.common.favorite")
-                )
+                trailing()
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .controlSize(detailMetrics.usesAdaptiveHeader ? .regular : .large)
             }
         }
     }

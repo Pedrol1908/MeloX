@@ -14,10 +14,19 @@ struct LibraryPlaylistsView: View {
 
     var body: some View {
         List {
+            if !isSearching, let userID = library.profile?.id {
+                NavigationLink {
+                    UserListeningRankView(userID: userID)
+                } label: {
+                    Label("ui.library.my_listening_rank", systemImage: "chart.bar.xaxis")
+                }
+                .accessibilityHint("ui.library.my_listening_rank.hint")
+            }
+
             if showsFavorites {
                 NavigationLink(value: LibraryPage.songs) {
                     HStack(spacing: 12) {
-                        LibraryFavoritesArtwork().frame(width: 64, height: 64)
+                        LibraryFavoritesArtwork(cornerRadius: 6).frame(width: 64, height: 64)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(AppTab.librarySongs.title)
                             Text(L10n.format("ui.common.song_count", library.favoriteSongTotalCount))
@@ -26,15 +35,6 @@ struct LibraryPlaylistsView: View {
                         }
                     }
                 }
-            }
-
-            if !isSearching, let userID = library.profile?.id {
-                NavigationLink {
-                    UserListeningRankView(userID: userID)
-                } label: {
-                    Label("ui.library.my_listening_rank", systemImage: "chart.bar.xaxis")
-                }
-                .accessibilityHint("ui.library.my_listening_rank.hint")
             }
 
             Section {

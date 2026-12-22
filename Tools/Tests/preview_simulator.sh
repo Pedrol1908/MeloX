@@ -30,7 +30,11 @@ extension LibraryStore {
             backgroundURLString: nil, signature: nil, follows: nil, followeds: nil,
             eventCount: nil, playlistCount: nil, playlistBeSubscribedCount: nil)
         likedPlaylistID = 900_000
-        favoriteSongs = MeloXDesignPreview.songs
+        likedPlaylistArtworkURL = MeloXDesignPreview.toplist.artworkURL
+        favoriteSongs = MeloXDesignPreview.songs + [
+            Song(id: 900_099, name: "夜航", artists: [],
+                 album: Album(id: 900_099, name: "夜航", picURL: MeloXDesignPreview.toplist.coverURLString))
+        ]
         favoriteSongIDs = favoriteSongs.map { $0.id }
         favoriteSongIDSet = Set(favoriteSongIDs)
         favoriteSongTotalCount = favoriteSongs.count
@@ -147,7 +151,7 @@ launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/melox
 echo "$launch"
 pid=$(echo "$launch"|awk '{print $2}')
 for i in {1..240}; do
-    for name in library favorites playlists albums scrub queue playlist suggestions results; do
+    for name in library favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums scrub queue playlist suggestions results; do
         if [[ ! -e "$docs/$name.done" ]] && grep -qs "^Capture $name$" "$docs/report.txt"; then
             xcrun simctl io "$device" screenshot "build/probe/$name.png"
             if [[ "$name" == library || "$name" == favorites || "$name" == suggestions ]]; then
@@ -178,13 +182,17 @@ python3 - <<'PY'
 from pathlib import Path
 import os, re
 r = Path("build/probe/report.txt").read_text()
-screens = ("library", "library-light", "favorites", "favorites-light", "playlists", "albums")
+screens = ("library", "library-light", "favorites-light", "playlists", "albums",
+           "favorites-gradient", "favorites-collage", "favorites-photo", "cover-settings")
+# An artwork-derived palette may override the system appearance in both captures.
+assert Path("build/probe/favorites.png").stat().st_size > 10000
+assert "Favorite covers checked, photo saved, restored and removed" in r
 captures = [Path(f"build/probe/{name}.png").read_bytes() for name in screens]
 assert all(len(image) > 10000 for image in captures)
 assert len(set(captures)) == len(screens), "Unexpected duplicate library screen"
 if os.environ.get("MELOX_LIBRARY_PREVIEW_ONLY") == "true":
     assert "DONE" in r
-    print("Captured all six library previews")
+    print("Captured all library previews")
     raise SystemExit(0)
 for name in ("scrub", "queue", "playlist", "suggestions", "suggestions-light", "results"):
     assert Path(f"build/probe/{name}.png").stat().st_size > 10000

@@ -134,19 +134,7 @@ actor ArtworkAccentColorProvider {
                 )
             }
 
-            let preparedImage = downsampled(image)
-            let assets = ArtworkDetailAssets(
-                palette: makeDetailPalette(
-                    from: averageColor(of: preparedImage)
-                ),
-                flowingLightPalette:
-                    makeFlowingLightPalette(
-                        from: preparedImage
-                    ),
-                blurredBackdropImage: makeBlurredBackdrop(
-                    from: preparedImage
-                )
-            )
+            let assets = makeDetailAssets(from: image)
             Self.assetsCache.insert(assets, for: artworkURL)
             return assets
         } catch {
@@ -154,6 +142,27 @@ actor ArtworkAccentColorProvider {
                 prefersDarkAppearance: fallbackPrefersDarkAppearance
             )
         }
+    }
+
+    // Local photos and mosaics have already been decoded by the cover view.
+    func detailAssets(forImage image: CGImage) -> ArtworkDetailAssets {
+        makeDetailAssets(from: CIImage(cgImage: image))
+    }
+
+    private func makeDetailAssets(from image: CIImage) -> ArtworkDetailAssets {
+        let preparedImage = downsampled(image)
+        return ArtworkDetailAssets(
+            palette: makeDetailPalette(
+                from: averageColor(of: preparedImage)
+            ),
+            flowingLightPalette:
+                makeFlowingLightPalette(
+                    from: preparedImage
+                ),
+            blurredBackdropImage: makeBlurredBackdrop(
+                from: preparedImage
+            )
+        )
     }
 
     private func optimizedArtworkURL(for artworkURL: URL) -> URL {

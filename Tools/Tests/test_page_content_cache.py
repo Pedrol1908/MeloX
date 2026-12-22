@@ -84,7 +84,9 @@ enum FixtureError: Error { case offline }
     func subscribedPodcasts(limit: Int) async throws -> PodcastPage {
         PodcastPage(podcasts: [], hasMore: false, totalCount: 0)
     }
-    func likedSongIDs(userID: Int, likedPlaylistID: Int?) async throws -> [Int] { [11] }
+    func likedSongCollection(userID: Int, likedPlaylistID: Int?) async throws -> (ids: [Int], artworkURL: URL?) {
+        ([11], URL(string: "https://example.org/liked.jpg"))
+    }
     func songDetailsPage(ids: [Int], offset: Int, limit: Int) async throws -> SongCollectionPage {
         guard !failFavorites else { throw FixtureError.offline }
         return SongCollectionPage(songs: [Song(id: 11, name: "Loaded song", artists: [])], nextOffset: 1, totalCount: 1)
@@ -115,6 +117,7 @@ enum FixtureError: Error { case offline }
     var subscribedPodcasts: [Podcast] = []
     var recentSongs: [Song] = []
     var likedPlaylistID: Int?
+    var likedPlaylistArtworkURL: URL?
     var favoriteSongTotalCount = 0
     var favoriteSongsNextOffset = 0
     var isLoadingMoreFavoriteSongs = false
@@ -191,11 +194,18 @@ enum FixtureError: Error { case offline }
             favoritePlaylists: [Playlist(id: 42, name: "Cached playlist")],
             favoriteAlbums: [], favoriteArtists: [], subscribedPodcasts: [podcast],
             subscribedPodcastTotalCount: 2, subscribedPodcastsNextOffset: 1,
-            hasMoreSubscribedPodcasts: true, recentSongs: [song], likedPlaylistID: 43
+            hasMoreSubscribedPodcasts: true, recentSongs: [song], likedPlaylistID: 43,
+            likedPlaylistArtworkURL: URL(string: "https://example.org/liked.jpg")
         )
         await cache.store(library, for: LibraryContentSnapshot.cacheKey)
         let restoredLibrary: LibraryContentSnapshot? = await reopened.value(for: LibraryContentSnapshot.cacheKey)
         precondition(restoredLibrary?.favoriteSongs.first?.id == 11)
+        precondition(restoredLibrary?.likedPlaylistArtworkURL == library.likedPlaylistArtworkURL)
+        var legacy = try JSONSerialization.jsonObject(with: JSONEncoder().encode(library)) as! [String: Any]
+        legacy.removeValue(forKey: "likedPlaylistArtworkURL")
+        let legacyData = try JSONSerialization.data(withJSONObject: legacy)
+        let legacySnapshot = try JSONDecoder().decode(LibraryContentSnapshot.self, from: legacyData)
+        precondition(legacySnapshot.likedPlaylistArtworkURL == nil && legacySnapshot.favoriteSongIDs == [11, 12])
         precondition(restoredLibrary?.favoriteSongIDs == [11, 12])
         precondition(restoredLibrary?.favoriteSongsNextOffset == 1)
         precondition(restoredLibrary?.subscribedPodcasts.first?.recommendationText == "Recommended")

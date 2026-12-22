@@ -32,6 +32,8 @@ struct ListeningPreviewProbe: View {
             case 5...8:
                 ContentView(initialTab: screen == 6 ? .librarySongs : .library)
                     .id(screen)
+            case 9:
+                NavigationStack { FavoritesCoverSettingsView() }
             default: Color.black
             }
         }
@@ -107,7 +109,7 @@ struct ListeningPreviewProbe: View {
         screen = 5
         await capture("library")
         screen = 6
-        await capture("favorites")
+        await checkFavoritesCovers()
         settings.opensLibraryOverview = false
         settings.defaultLibraryPage = .playlists
         screen = 7
@@ -116,6 +118,46 @@ struct ListeningPreviewProbe: View {
         screen = 8
         await capture("albums")
         screen = 0
+    }
+
+    private func checkFavoritesCovers() async {
+        let preferences = settings.favoritesCover
+        let source = FavoritesCoverSource(style: .collage, photo: nil, playlist: nil, songs: library.favoriteSongs)
+        precondition(source.albums.count == 4 && Set(source.albums).count == 4)
+        let partial = FavoritesCoverSource(
+            style: .collage, photo: nil, playlist: nil,
+            songs: [library.favoriteSongs[0], library.favoriteSongs[0], library.favoriteSongs[1]]
+        )
+        precondition(partial.albums.count == 2)
+        let fallback = FavoritesCoverSource(style: .playlist, photo: nil, playlist: nil, songs: library.favoriteSongs)
+        precondition(fallback.albums.first == source.albums.first)
+        preferences.style = .playlist
+        await capture("favorites")
+        preferences.style = .latest
+        await capture("favorites-gradient")
+        preferences.style = .collage
+        await capture("favorites-collage")
+        guard let data = UIImage(named: "MeloXLogo")?.pngData() else { fatalError("Missing photo fixture") }
+        do {
+            try await preferences.setPhoto(data)
+            let restored = FavoritesCoverPreferences(defaults: .standard)
+            precondition(restored.style == .photo && restored.photoURL != nil)
+            precondition(restored.photoURL == preferences.photoURL)
+            let url = restored.photoURL!
+            await capture("favorites-photo")
+            do {
+                try await preferences.setPhoto(Data([1, 2, 3]))
+                fatalError("Accepted invalid photo")
+            } catch {
+                precondition(preferences.photoURL == url)
+            }
+            try preferences.removePhoto()
+            precondition(preferences.style == .playlist && !FileManager.default.fileExists(atPath: url.path))
+            log("Favorite covers checked, photo saved, restored and removed")
+        } catch { fatalError("Photo fixture failed \(error)") }
+        preferences.style = .collage
+        screen = 9
+        await capture("cover-settings")
     }
 
     private func checkOnlinePlayback() async {

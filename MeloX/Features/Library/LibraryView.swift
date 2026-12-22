@@ -32,6 +32,10 @@ struct LibraryView: View {
         fixedPage.map { [$0] } ?? settings.embeddedLibraryPages
     }
 
+    private var showsFavoritesHeader: Bool {
+        section == .songs && library.isLoggedIn && !availablePages.isEmpty
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if !showsNavigationTitle, fixedPage == nil, availablePages.count > 1 {
@@ -68,12 +72,14 @@ struct LibraryView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .libraryNavigationTitle(
             fixedPage.map { AppTab(libraryPage: $0).title } ?? AppTab.library.title,
-            isPresented: showsNavigationTitle
+            isPresented: showsNavigationTitle,
+            showsFavoritesHeader: showsFavoritesHeader
         )
         .librarySearchable(
             text: $searchQuery,
             prompt: searchPrompt,
-            isEnabled: canSearchCurrentPage
+            isEnabled: canSearchCurrentPage,
+            hidesUntilPulled: showsFavoritesHeader
         )
         .onAppear {
             guard !hasAppliedInitialPage else { return }
@@ -210,9 +216,14 @@ private extension View {
     @ViewBuilder
     func libraryNavigationTitle(
         _ title: String,
-        isPresented: Bool
+        isPresented: Bool,
+        showsFavoritesHeader: Bool
     ) -> some View {
-        if isPresented {
+        if isPresented, showsFavoritesHeader {
+            navigationTitle("")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(.hidden, for: .navigationBar)
+        } else if isPresented {
             navigationTitle(title)
                 .navigationBarTitleDisplayMode(.large)
         } else {
@@ -224,12 +235,13 @@ private extension View {
     func librarySearchable(
         text: Binding<String>,
         prompt: String,
-        isEnabled: Bool
+        isEnabled: Bool,
+        hidesUntilPulled: Bool
     ) -> some View {
         if isEnabled {
             searchable(
                 text: text,
-                placement: .navigationBarDrawer(displayMode: .always),
+                placement: .navigationBarDrawer(displayMode: hidesUntilPulled ? .automatic : .always),
                 prompt: Text(prompt)
             )
         } else {

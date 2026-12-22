@@ -56,10 +56,10 @@ struct PlaylistTrackList: View {
     }
 }
 
-private struct PlaylistTrackRow: View {
+struct PlaylistTrackRow: View {
     let song: Song
     let tracks: [Song]
-    let sourceID: Int
+    let sourceID: Int?
     let index: Int
     let showsArtwork: Bool
     let albumArtworkURL: URL?

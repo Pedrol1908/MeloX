@@ -13,6 +13,7 @@ final class LibraryStore {
     private(set) var subscribedPodcasts: [Podcast] = []
     private(set) var recentSongs: [Song] = []
     private(set) var likedPlaylistID: Int?
+    private(set) var likedPlaylistArtworkURL: URL?
     private(set) var favoriteSongTotalCount = 0
     private(set) var favoriteSongsNextOffset = 0
     private(set) var isLoadingMoreFavoriteSongs = false
@@ -214,6 +215,7 @@ final class LibraryStore {
                 guard isCurrentRefresh(cookie) else { return }
                 // “我喜欢的音乐”在返回列表首位。单独展示，避免参与普通歌单的排序和删除。
                 likedPlaylistID = loadedPlaylists.first?.id
+                likedPlaylistArtworkURL = loadedPlaylists.first?.artworkURL
                 favoritePlaylists = Array(loadedPlaylists.dropFirst())
             } catch is CancellationError {
                 return
@@ -273,10 +275,13 @@ final class LibraryStore {
             do {
                 let before = favoriteSongIDSet
                 let pending = Set(favoriteWrites.keys)
-                let loadedSongIDs = try await api.likedSongIDs(
+                let collection = try await api.likedSongCollection(
                     userID: loadedProfile.id,
                     likedPlaylistID: likedPlaylistID
                 )
+                guard isCurrentRefresh(cookie) else { return }
+                likedPlaylistArtworkURL = collection.artworkURL ?? likedPlaylistArtworkURL
+                let loadedSongIDs = collection.ids
                 let firstPage = try await api.songDetailsPage(
                     ids: loadedSongIDs,
                     offset: 0,
@@ -733,6 +738,7 @@ final class LibraryStore {
         subscribedPodcasts = []
         recentSongs = []
         likedPlaylistID = nil
+        likedPlaylistArtworkURL = nil
         favoriteSongIDs = []
         favoriteSongIDSet = []
         favoriteStatusCookie = nil
@@ -818,6 +824,7 @@ final class LibraryStore {
         hasMoreSubscribedPodcasts = snapshot.hasMoreSubscribedPodcasts
         recentSongs = snapshot.recentSongs
         likedPlaylistID = snapshot.likedPlaylistID
+        likedPlaylistArtworkURL = snapshot.likedPlaylistArtworkURL
     }
 
     private func persistContentInBackground() {
@@ -844,7 +851,8 @@ final class LibraryStore {
             subscribedPodcastsNextOffset: subscribedPodcastsNextOffset,
             hasMoreSubscribedPodcasts: hasMoreSubscribedPodcasts,
             recentSongs: recentSongs,
-            likedPlaylistID: likedPlaylistID
+            likedPlaylistID: likedPlaylistID,
+            likedPlaylistArtworkURL: likedPlaylistArtworkURL
         )
         await api.pageContentCache.store(snapshot, for: LibraryContentSnapshot.cacheKey)
     }

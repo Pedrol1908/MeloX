@@ -357,7 +357,7 @@
 "ui.settings.catalog.download.keyword" = "下载";
 "ui.settings.catalog.general.title" = "通用";
 "ui.settings.catalog.general.subtitle" = "主题、启动页面、剪贴板链接与资料库记忆";
-"ui.settings.catalog.general.keywords" = "主题|浅色|深色|跟随系统|默认页面|上次页面|首页|发现|资料库|音乐库|搜索|剪贴板|歌曲链接|一起听链接|网易云链接";
+"ui.settings.catalog.general.keywords" = "主题|浅色|深色|跟随系统|默认页面|上次页面|首页|发现|资料库|音乐库|搜索|剪贴板|歌曲链接|一起听链接|网易云链接|收藏歌曲封面|四宫格|照片|取色|封面";
 "ui.settings.catalog.about.section" = "关于与开发";
 "ui.settings.catalog.about.title" = "关于 MeloX";
 "ui.settings.catalog.about.subtitle" = "版本、更新、社区与开源许可";
@@ -370,6 +370,20 @@
 
 "ui.settings.general.theme.picker" = "主题";
 "ui.settings.general.collection_track_artwork" = "在歌单和专辑中显示歌曲封面";
+"ui.favorites.cover.title" = "收藏歌曲封面";
+"ui.favorites.cover.playlist" = "网易云原封面";
+"ui.favorites.cover.playlist.detail" = "使用“我喜欢的音乐”封面，缺失时用最近收藏的歌曲封面。";
+"ui.favorites.cover.collage" = "四宫格";
+"ui.favorites.cover.collage.detail" = "拼合最近收藏的四张不同专辑封面，不足四张时显示一张。";
+"ui.favorites.cover.latest" = "最新收藏取色";
+"ui.favorites.cover.latest.detail" = "显示最近收藏的歌曲封面，用封面主色生成渐变背景。";
+"ui.favorites.cover.photo" = "自选照片";
+"ui.favorites.cover.photo.detail" = "从相册选一张照片，只保存在本机。";
+"ui.favorites.cover.replace" = "更换照片";
+"ui.favorites.cover.remove" = "移除自选封面";
+"ui.favorites.cover.remove_hint" = "移除本机保存的封面？相册原图会保留。";
+"ui.favorites.cover.importing" = "正在读取照片…";
+"ui.favorites.cover.error" = "封面更新失败，请重试";
 "ui.settings.general.appearance.section" = "外观";
 "ui.settings.general.appearance.footer" = "跟随系统会根据设备外观自动切换浅色和深色主题。";
 "ui.settings.general.restore_last_page" = "启动时继续上次页面";

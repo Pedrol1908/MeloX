@@ -687,10 +687,10 @@ final class NeteaseAPI {
         )
     }
 
-    func likedSongIDs(
+    func likedSongCollection(
         userID: Int,
         likedPlaylistID: Int? = nil
-    ) async throws -> [Int] {
+    ) async throws -> (ids: [Int], artworkURL: URL?) {
         if let likedPlaylistID {
             do {
                 // Only request playlist metadata and ordered track IDs here.
@@ -701,7 +701,7 @@ final class NeteaseAPI {
                 )
                 if !likedPlaylist.trackIDs.isEmpty
                     || likedPlaylist.trackCount == 0 {
-                    return likedPlaylist.trackIDs.map(\.id)
+                    return (likedPlaylist.trackIDs.map(\.id), likedPlaylist.artworkURL)
                 }
             } catch is CancellationError {
                 throw CancellationError()
@@ -718,7 +718,7 @@ final class NeteaseAPI {
             authenticated: true
         )
         try validate(responseCode: response.code)
-        return response.ids
+        return (response.ids, nil)
     }
 
     func userPlaylists(userID: Int, limit: Int = 2_000) async throws -> [Playlist] {

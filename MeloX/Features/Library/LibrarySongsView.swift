@@ -6,7 +6,11 @@ struct LibrarySongsView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(PlayerStore.self) private var player
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.colorScheme) private var systemColorScheme
 
+    @State private var coverAssets: ArtworkDetailAssets?
+    @State private var showsCoverSettings = false
     @State private var searchReloadToken = 0
     @State private var searchPreparationID: UUID?
     @State private var isStartingHeartMode = false
@@ -18,29 +22,41 @@ struct LibrarySongsView: View {
     @State private var locateErrorMessage: String?
 
     var body: some View {
+        let songs = displayedSongs
+        let showsArtwork = settings.showsCollectionTrackArtwork
         ScrollViewReader { proxy in
             List {
-                if !displayedSongs.isEmpty {
+                if !songs.isEmpty {
                     if isSearching {
-                        playbackButtons
+                        searchPlaybackButtons
+                            .listRowBackground(Color.clear)
                     } else {
                         favoritesHeader
+                            .listRowInsets(EdgeInsets())
                             .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
                     }
                 }
 
-                ForEach(displayedSongs) { song in
-                    Button {
-                        playDisplayedSongs(startingAt: song)
-                    } label: {
-                        TrackRowView(song: song, showsArtwork: true)
-                    }
-                    .buttonStyle(.plain)
-                    .id(song.id)
-                    .listRowBackground(
-                        trackLocator.highlightedSongID == song.id
-                            ? Color.accentColor.opacity(0.16) : nil
+                ForEach(songs.enumerated(), id: \.element.id) { index, song in
+                    PlaylistTrackRow(
+                        song: song,
+                        tracks: songs,
+                        sourceID: library.likedPlaylistID,
+                        index: index,
+                        showsArtwork: showsArtwork,
+                        albumArtworkURL: nil,
+                        downloadSelection: nil,
+                        onPlaySong: { playDisplayedSongs(startingAt: $0) },
+                        onRemoveSong: nil,
+                        isHighlighted: trackLocator.highlightedSongID == song.id
                     )
+                    .id(song.id)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .alignmentGuide(.listRowSeparatorLeading) { _ in
+                        showsArtwork ? 80 : 72
+                    }
                     .swipeActions(edge: .trailing) {
                         Button(role: .destructive) {
                             library.toggle(song: song)
@@ -51,7 +67,9 @@ struct LibrarySongsView: View {
                 }
 
                 paginationFooter
+                    .listRowBackground(Color.clear)
             }
+            .scrollContentBackground(.hidden)
             .task(id: songToLocate) {
                 if let songToLocate { await locateSong(songToLocate) }
             }
@@ -60,6 +78,10 @@ struct LibrarySongsView: View {
             }
         }
         .listStyle(.plain)
+        .background { artworkBackground }
+        .foregroundStyle(.primary)
+        .environment(\.colorScheme, palette.colorScheme)
+        .toolbarColorScheme(palette.colorScheme, for: .navigationBar, .tabBar)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if songToLocate != nil {
@@ -67,6 +89,9 @@ struct LibrarySongsView: View {
                         .accessibilityLabel("ui.collection.locating_playing")
                 }
                 Menu {
+                    Button("ui.favorites.cover.title", systemImage: "photo.on.rectangle") {
+                        showsCoverSettings = true
+                    }
                     Button("ui.collection.locate_playing", systemImage: "scope") {
                         songToLocate = currentSongID
                     }
@@ -75,6 +100,16 @@ struct LibrarySongsView: View {
                     Image(systemName: "ellipsis")
                 }
                 .accessibilityLabel("ui.common.more")
+            }
+        }
+        .sheet(isPresented: $showsCoverSettings) {
+            NavigationStack {
+                FavoritesCoverSettingsView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("ui.common.done") { showsCoverSettings = false }
+                        }
+                    }
             }
         }
         .alert("ui.collection.locate_failed", isPresented: Binding(
@@ -181,69 +216,78 @@ struct LibrarySongsView: View {
         )
     }
 
-    private var favoritesHeader: some View {
-        VStack(spacing: 12) {
-            LibraryFavoritesArtwork()
-                .frame(maxWidth: 180)
-                .shadow(color: .black.opacity(0.10), radius: 8, y: 4)
-            Text(L10n.format("ui.common.song_count", library.favoriteSongTotalCount))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+    private var palette: ArtworkDetailPalette {
+        coverAssets?.palette ?? .fallback(prefersDarkAppearance: systemColorScheme == .dark)
+    }
 
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) {
-                    playbackButtons
-                    heartModeButton
-                        .labelStyle(.iconOnly)
-                        .buttonBorderShape(.circle)
-                }
-                .lineLimit(1)
-                VStack(spacing: 8) {
-                    playbackButtons
-                    heartModeButton
-                }
+    private var artworkBackground: some View {
+        MusicCollectionArtworkBackdrop(
+            blurredArtworkImage: coverAssets?.blurredBackdropImage,
+            palette: palette
+        )
+        .overlay {
+            if settings.favoritesCover.style == .latest, let accent = coverAssets?.palette.accentRGB {
+                LinearGradient(
+                    colors: [Color(red: accent.x, green: accent.y, blue: accent.z).opacity(0.34), .clear],
+                    startPoint: .top, endPoint: .bottom
+                )
+                .ignoresSafeArea()
             }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-            .font(.headline)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
+    }
+
+    private var favoritesHeader: some View {
+        MusicCollectionPhoneHeader(
+            title: AppTab.librarySongs.title,
+            subtitle: library.profile?.nickname ?? L10n.string("ui.service.netease_cloud_music"),
+            metadataText: L10n.joined(
+                [L10n.string("ui.common.playlist"), L10n.format("ui.common.song_count", library.favoriteSongTotalCount)],
+                separatorKey: "ui.common.metadata_separator"
+            )
+        ) {
+            LibraryFavoritesArtwork(onBackdropChange: { assets in
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+                    coverAssets = assets
+                }
+            })
+        } actions: {
+            MusicCollectionActionBar(
+                isPreparingPlayback: isPreparingPlayback,
+                isEmpty: false,
+                play: { playDisplayedSongs(shuffled: $0) }
+            ) {
+                Button(action: startHeartMode) {
+                    Group {
+                        if isStartingHeartMode {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: "heart.fill")
+                                .font(.title2.weight(.semibold))
+                        }
+                    }
+                    .frame(width: 30, height: 30)
+                }
+                .accessibilityLabel("ui.home.action.heart_mode")
+                .disabled(!library.canStartHeartMode || isStartingHeartMode)
+            }
+        }
     }
 
     @ViewBuilder
-    private var playbackButtons: some View {
+    private var searchPlaybackButtons: some View {
         Button(action: { playDisplayedSongs() }) {
             HStack {
-                Label(
-                    isSearching ? L10n.string("ui.common.play_search_results") : L10n.string("ui.common.play"),
-                    systemImage: "play.fill"
-                )
-                if isPreparingPlayback {
-                    ProgressView().controlSize(.small)
-                }
+                Label("ui.common.play_search_results", systemImage: "play.fill")
+                Spacer()
+                if isPreparingPlayback { ProgressView().controlSize(.small) }
             }
-            .frame(maxWidth: .infinity, alignment: isSearching ? .leading : .center)
         }
         .disabled(isPreparingPlayback)
 
-        Button(action: { playDisplayedSongs(shuffled: true) }) {
-            Label("ui.player.shuffle", systemImage: "shuffle")
-                .frame(maxWidth: .infinity, alignment: isSearching ? .leading : .center)
+        Button("ui.player.shuffle", systemImage: "shuffle") {
+            playDisplayedSongs(shuffled: true)
         }
         .disabled(isPreparingPlayback || isPreparingSearchResults)
-    }
-
-    private var heartModeButton: some View {
-        Button(action: startHeartMode) {
-            if isStartingHeartMode {
-                ProgressView().controlSize(.small)
-            } else {
-                Label("ui.home.action.heart_mode", systemImage: "heart.fill")
-            }
-        }
-        .accessibilityLabel("ui.home.action.heart_mode")
-        .disabled(!library.canStartHeartMode || isStartingHeartMode)
     }
 
     @ViewBuilder

@@ -40,6 +40,12 @@ struct GeneralSettingsView: View {
                     }
                 }
 
+                NavigationLink {
+                    FavoritesCoverSettingsView()
+                } label: {
+                    LabeledContent("ui.favorites.cover.title", value: settings.favoritesCover.style.title)
+                }
+
                 Toggle("ui.settings.general.collection_track_artwork", isOn: $settings.showsCollectionTrackArtwork)
 
                 Toggle(
