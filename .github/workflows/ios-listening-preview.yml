@@ -2,6 +2,12 @@ name: MeloX iOS listening preview
 on:
   push:
     branches: [dev]
+  workflow_dispatch:
+    inputs:
+      library_preview_only:
+        description: Capture the iPhone library screens without rebuilding the IPA
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -12,6 +18,7 @@ concurrency:
 
 jobs:
   tests:
+    if: ${{ !inputs.library_preview_only }}
     runs-on: xcode-27
     timeout-minutes: 12
     steps:
@@ -46,7 +53,9 @@ jobs:
             fi
           done
           xcodebuild -version
-      - name: Run iPhone playback and capture preview screens
+      - name: Capture iPhone previews and run applicable checks
+        env:
+          MELOX_LIBRARY_PREVIEW_ONLY: ${{ inputs.library_preview_only }}
         run: bash Tools/Tests/preview_simulator.sh
       - uses: actions/upload-artifact@v7
         if: always()

@@ -46,6 +46,10 @@ struct ListeningPreviewProbe: View {
         await player.restore()
         await lyrics.load(for: player.currentSong)
         await checkLibrary()
+        if ProcessInfo.processInfo.environment["MELOX_LIBRARY_PREVIEW_ONLY"] == "true" {
+            log("DONE")
+            return
+        }
         screen = 1
         await capture("scrub")
         log("Progress before release \(player.progress)")

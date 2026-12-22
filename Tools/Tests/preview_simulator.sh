@@ -142,6 +142,7 @@ server=$!
 trap 'kill "$server" || true' EXIT
 xcrun simctl install "$device" "$app"
 docs="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents"
+export SIMCTL_CHILD_MELOX_LIBRARY_PREVIEW_ONLY="${MELOX_LIBRARY_PREVIEW_ONLY:-false}"
 launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/meloxout --stderr=/tmp/meloxerr "$device" "$bundle" -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN)
 echo "$launch"
 pid=$(echo "$launch"|awk '{print $2}')
@@ -175,10 +176,17 @@ if ! grep -qs DONE build/probe/report.txt; then
 fi
 python3 - <<'PY'
 from pathlib import Path
-import re
+import os, re
 r = Path("build/probe/report.txt").read_text()
-for name in ("library", "library-light", "favorites", "favorites-light", "playlists", "albums",
-             "scrub", "queue", "playlist", "suggestions", "suggestions-light", "results"):
+screens = ("library", "library-light", "favorites", "favorites-light", "playlists", "albums")
+captures = [Path(f"build/probe/{name}.png").read_bytes() for name in screens]
+assert all(len(image) > 10000 for image in captures)
+assert len(set(captures)) == len(screens), "Unexpected duplicate library screen"
+if os.environ.get("MELOX_LIBRARY_PREVIEW_ONLY") == "true":
+    assert "DONE" in r
+    print("Captured all six library previews")
+    raise SystemExit(0)
+for name in ("scrub", "queue", "playlist", "suggestions", "suggestions-light", "results"):
     assert Path(f"build/probe/{name}.png").stat().st_size > 10000
 assert Path("build/probe/suggestions.png").read_bytes() != Path("build/probe/results.png").read_bytes()
 assert "Progress before release 36" in r
