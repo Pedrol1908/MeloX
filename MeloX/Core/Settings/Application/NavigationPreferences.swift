@@ -27,7 +27,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .music: L10n.string("ui.navigation.music")
         case .podcasts: L10n.string("ui.navigation.podcasts")
         case .explore: L10n.string("ui.navigation.explore")
-        case .library: L10n.string("ui.navigation.library")
+        case .library: L10n.string("ui.ios.library.title")
         case .librarySongs: L10n.string("ui.navigation.library.liked_songs")
         case .libraryPlaylists: L10n.string("ui.navigation.library.liked_playlists")
         case .libraryArtists: L10n.string("ui.library.artists.title")
@@ -48,8 +48,8 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .music: "music.note"
         case .podcasts: "dot.radiowaves.left.and.right"
         case .explore: "safari"
-        case .library: "music.note.list"
-        case .librarySongs: "heart"
+        case .library: "square.stack.fill"
+        case .librarySongs: "star.fill"
         case .libraryPlaylists: "music.note.list"
         case .libraryArtists: "music.mic"
         case .libraryAlbums: "square.stack"
@@ -176,7 +176,7 @@ enum AppPagePlacement: String, CaseIterable, Identifiable {
         switch self {
         case .home: L10n.string("ui.navigation.home")
         case .tabBar: L10n.string("ui.settings.navigation.placement.tab_bar")
-        case .library: L10n.string("ui.navigation.library")
+        case .library: L10n.string("ui.ios.library.title")
         }
     }
 }

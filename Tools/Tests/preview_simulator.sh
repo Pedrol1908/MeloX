@@ -17,6 +17,31 @@ def replace(file, before, after):
 
 replace("MeloX/App/MeloXApp.swift", "ContentView(initialTab: settings.launchTab)", "ListeningPreviewProbe()")
 Path("MeloX/App/ListeningPreviewProbe.swift").write_text(Path("Tools/Tests/ListeningPreviewProbe.swift").read_text())
+# Exercise the actual tab bar and library navigation without a user account.
+library = Path("MeloX/Core/Library/LibraryStore.swift")
+replace(library, "        !settings.cookie.trimmingCharacters",
+        "        profile?.id == -42 || !settings.cookie.trimmingCharacters")
+replace(library, "    func refresh(force: Bool = false) async {",
+        "    func refresh(force: Bool = false) async {\n        if profile?.id == -42 { return }")
+library.write_text(library.read_text() + """
+extension LibraryStore {
+    func installPreviewLibrary() {
+        profile = AccountProfile(id: -42, nickname: "MeloX", avatarURLString: nil,
+            backgroundURLString: nil, signature: nil, follows: nil, followeds: nil,
+            eventCount: nil, playlistCount: nil, playlistBeSubscribedCount: nil)
+        likedPlaylistID = 900_000
+        favoriteSongs = MeloXDesignPreview.songs
+        favoriteSongIDs = favoriteSongs.map { $0.id }
+        favoriteSongIDSet = Set(favoriteSongIDs)
+        favoriteSongTotalCount = favoriteSongs.count
+        favoriteSongsNextOffset = favoriteSongs.count
+        favoritePlaylists = MeloXDesignPreview.explorePlaylists
+        favoriteAlbums = favoritePlaylists.prefix(10).map { item in
+            Album(id: item.id, name: item.name, picURL: item.coverURLString)
+        }
+    }
+}
+""")
 replace("MeloX/Features/Player/NowPlaying/NowPlayingControls.swift",
         ".onDisappear { scrub.cancel() }", """
         .onAppear {
@@ -121,14 +146,16 @@ launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/melox
 echo "$launch"
 pid=$(echo "$launch"|awk '{print $2}')
 for i in {1..240}; do
-    for name in scrub queue playlist suggestions results; do
+    for name in library favorites playlists albums scrub queue playlist suggestions results; do
         if [[ ! -e "$docs/$name.done" ]] && grep -qs "^Capture $name$" "$docs/report.txt"; then
             xcrun simctl io "$device" screenshot "build/probe/$name.png"
-            if [[ "$name" == suggestions ]]; then
+            if [[ "$name" == library || "$name" == favorites || "$name" == suggestions ]]; then
                 xcrun simctl ui "$device" appearance light
                 sleep 2
-                xcrun simctl io "$device" screenshot "build/probe/suggestions-light.png"
+                xcrun simctl io "$device" screenshot "build/probe/$name-light.png"
+                if [[ "$name" == library ]]; then xcrun simctl ui "$device" appearance dark; fi
             fi
+            if [[ "$name" == albums ]]; then xcrun simctl ui "$device" appearance dark; fi
             touch "$docs/$name.done"
         fi
     done
@@ -150,7 +177,8 @@ python3 - <<'PY'
 from pathlib import Path
 import re
 r = Path("build/probe/report.txt").read_text()
-for name in ("scrub", "queue", "playlist", "suggestions", "suggestions-light", "results"):
+for name in ("library", "library-light", "favorites", "favorites-light", "playlists", "albums",
+             "scrub", "queue", "playlist", "suggestions", "suggestions-light", "results"):
     assert Path(f"build/probe/{name}.png").stat().st_size > 10000
 assert Path("build/probe/suggestions.png").read_bytes() != Path("build/probe/results.png").read_bytes()
 assert "Progress before release 36" in r

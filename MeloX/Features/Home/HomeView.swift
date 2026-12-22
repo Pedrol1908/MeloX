@@ -51,10 +51,7 @@ struct HomeView: View {
         } else {
             Picker("ui.home.section_picker", selection: selection) {
                 ForEach(availableSections) { section in
-                    Label(
-                        section.settingsTitle,
-                        systemImage: section.systemImage
-                    )
+                    section.navigationLabel(title: section.settingsTitle)
                     .tag(section)
                 }
             }

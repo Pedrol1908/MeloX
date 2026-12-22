@@ -67,23 +67,14 @@ struct LibraryView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .libraryNavigationTitle(
-            fixedPage.map { AppTab(libraryPage: $0).title }
-                ?? L10n.string("ui.navigation.library"),
-            isPresented: showsNavigationTitle,
-            usesInlineTitle: fixedPage == nil && availablePages.count > 1
+            fixedPage.map { AppTab(libraryPage: $0).title } ?? AppTab.library.title,
+            isPresented: showsNavigationTitle
         )
         .librarySearchable(
             text: $searchQuery,
             prompt: searchPrompt,
             isEnabled: canSearchCurrentPage
         )
-        .toolbar {
-            if showsNavigationTitle, fixedPage == nil, availablePages.count > 1 {
-                ToolbarTitleMenu {
-                    pagePicker.pickerStyle(.inline)
-                }
-            }
-        }
         .onAppear {
             guard !hasAppliedInitialPage else { return }
             hasAppliedInitialPage = true
@@ -123,23 +114,7 @@ struct LibraryView: View {
         .task(id: settings.cookie) {
             await library.refresh()
         }
-        .alert(
-            "ui.library.error.title",
-            isPresented: Binding(
-                get: { library.errorMessage != nil },
-                set: { presented in
-                    if !presented {
-                        library.clearError()
-                    }
-                }
-            )
-        ) {
-            Button("ui.common.ok", role: .cancel) {
-                library.clearError()
-            }
-        } message: {
-            Text(library.errorMessage ?? L10n.string("ui.common.unknown_error"))
-        }
+        .libraryErrorAlert()
     }
 
     private var pagePicker: some View {
@@ -235,12 +210,11 @@ private extension View {
     @ViewBuilder
     func libraryNavigationTitle(
         _ title: String,
-        isPresented: Bool,
-        usesInlineTitle: Bool
+        isPresented: Bool
     ) -> some View {
         if isPresented {
             navigationTitle(title)
-                .navigationBarTitleDisplayMode(usesInlineTitle ? .inline : .automatic)
+                .navigationBarTitleDisplayMode(.large)
         } else {
             self
         }
@@ -260,6 +234,36 @@ private extension View {
             )
         } else {
             self
+        }
+    }
+}
+
+extension View {
+    func libraryErrorAlert() -> some View {
+        modifier(LibraryErrorAlert())
+    }
+}
+
+private struct LibraryErrorAlert: ViewModifier {
+    @Environment(LibraryStore.self) private var library
+
+    func body(content: Content) -> some View {
+        content.alert(
+            "ui.library.error.title",
+            isPresented: Binding(
+                get: { library.errorMessage != nil },
+                set: { presented in
+                    if !presented {
+                        library.clearError()
+                    }
+                }
+            )
+        ) {
+            Button("ui.common.ok", role: .cancel) {
+                library.clearError()
+            }
+        } message: {
+            Text(library.errorMessage ?? L10n.string("ui.common.unknown_error"))
         }
     }
 }

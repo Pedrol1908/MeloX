@@ -50,7 +50,7 @@ private struct NavigationPageList: View {
                         get: { settings.navigationLayout[placement].visible.contains(tab) },
                         set: { settings.setTab(tab, visible: $0, in: placement) }
                     )) {
-                        Label(tab.settingsTitle, systemImage: tab.systemImage)
+                        tab.navigationLabel(title: tab.settingsTitle)
                     }
                 }
                 .onMove { source, destination in

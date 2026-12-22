@@ -6,6 +6,7 @@ import SwiftUI
 @MainActor
 struct ListeningPreviewProbe: View {
     @Environment(PlayerStore.self) private var player
+    @Environment(LibraryStore.self) private var library
     @Environment(AppSettings.self) private var settings
     @Environment(DownloadStore.self) private var downloads
     @Environment(LyricsStore.self) private var lyrics
@@ -28,6 +29,9 @@ struct ListeningPreviewProbe: View {
                     SearchView(search: search)
                         .modifier(SearchTabConfiguration(search: search))
                 }
+            case 5...8:
+                ContentView(initialTab: screen == 6 ? .librarySongs : .library)
+                    .id(screen)
             default: Color.black
             }
         }
@@ -41,6 +45,7 @@ struct ListeningPreviewProbe: View {
         settings.automaticCachePlaybackThreshold = 3
         await player.restore()
         await lyrics.load(for: player.currentSong)
+        await checkLibrary()
         screen = 1
         await capture("scrub")
         log("Progress before release \(player.progress)")
@@ -83,6 +88,30 @@ struct ListeningPreviewProbe: View {
         await checkStallRecovery()
         await checkSuggestion()
         log("DONE")
+    }
+
+    private func checkLibrary() async {
+        settings.setTab(.explore, visible: false, in: .tabBar)
+        settings.setTab(.librarySongs, visible: true, in: .tabBar)
+        settings.navigationLayout.reorder([.home, .librarySongs, .library, .libraryCloud], in: .tabBar)
+        settings.setTab(.librarySongs, visible: false, in: .library)
+        settings.opensLibraryOverview = true
+        settings.restoresLastLibraryPage = false
+        library.installPreviewLibrary()
+        precondition(settings.visibleTabs == [.home, .librarySongs, .library, .libraryCloud, .search])
+        precondition(UIImage(named: "LibraryTab") != nil)
+        screen = 5
+        await capture("library")
+        screen = 6
+        await capture("favorites")
+        settings.opensLibraryOverview = false
+        settings.defaultLibraryPage = .playlists
+        screen = 7
+        await capture("playlists")
+        settings.defaultLibraryPage = .albums
+        screen = 8
+        await capture("albums")
+        screen = 0
     }
 
     private func checkOnlinePlayback() async {

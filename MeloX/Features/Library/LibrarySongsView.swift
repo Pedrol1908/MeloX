@@ -21,30 +21,11 @@ struct LibrarySongsView: View {
         ScrollViewReader { proxy in
             List {
                 if !displayedSongs.isEmpty {
-                    Button(action: { playDisplayedSongs() }) {
-                        HStack {
-                            Label(
-                                isSearching
-                                    ? L10n.string("ui.common.play_search_results")
-                                    : L10n.string("ui.common.play_all"),
-                                systemImage: "play.fill"
-                            )
-                            Spacer()
-                            if isPreparingPlayback {
-                                ProgressView()
-                                    .controlSize(.small)
-                            }
-                        }
-                    }
-                    .disabled(isPreparingPlayback)
-
-                    Button("ui.player.shuffle", systemImage: "shuffle") {
-                        playDisplayedSongs(shuffled: true)
-                    }
-                    .disabled(isPreparingPlayback || isPreparingSearchResults)
-
-                    if !isSearching {
-                        heartModeButton
+                    if isSearching {
+                        playbackButtons
+                    } else {
+                        favoritesHeader
+                            .listRowSeparator(.hidden)
                     }
                 }
 
@@ -200,17 +181,68 @@ struct LibrarySongsView: View {
         )
     }
 
-    private var heartModeButton: some View {
-        Button(action: startHeartMode) {
-            HStack {
-                Label("ui.home.action.heart_mode", systemImage: "heart.circle.fill")
-                Spacer()
-                if isStartingHeartMode {
-                    ProgressView()
-                        .controlSize(.small)
+    private var favoritesHeader: some View {
+        VStack(spacing: 12) {
+            LibraryFavoritesArtwork()
+                .frame(maxWidth: 180)
+                .shadow(color: .black.opacity(0.10), radius: 8, y: 4)
+            Text(L10n.format("ui.common.song_count", library.favoriteSongTotalCount))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    playbackButtons
+                    heartModeButton
+                        .labelStyle(.iconOnly)
+                        .buttonBorderShape(.circle)
+                }
+                .lineLimit(1)
+                VStack(spacing: 8) {
+                    playbackButtons
+                    heartModeButton
                 }
             }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .font(.headline)
         }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+    }
+
+    @ViewBuilder
+    private var playbackButtons: some View {
+        Button(action: { playDisplayedSongs() }) {
+            HStack {
+                Label(
+                    isSearching ? L10n.string("ui.common.play_search_results") : L10n.string("ui.common.play"),
+                    systemImage: "play.fill"
+                )
+                if isPreparingPlayback {
+                    ProgressView().controlSize(.small)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: isSearching ? .leading : .center)
+        }
+        .disabled(isPreparingPlayback)
+
+        Button(action: { playDisplayedSongs(shuffled: true) }) {
+            Label("ui.player.shuffle", systemImage: "shuffle")
+                .frame(maxWidth: .infinity, alignment: isSearching ? .leading : .center)
+        }
+        .disabled(isPreparingPlayback || isPreparingSearchResults)
+    }
+
+    private var heartModeButton: some View {
+        Button(action: startHeartMode) {
+            if isStartingHeartMode {
+                ProgressView().controlSize(.small)
+            } else {
+                Label("ui.home.action.heart_mode", systemImage: "heart.fill")
+            }
+        }
+        .accessibilityLabel("ui.home.action.heart_mode")
         .disabled(!library.canStartHeartMode || isStartingHeartMode)
     }
 
@@ -265,13 +297,14 @@ struct LibrarySongsView: View {
             if isSearching {
                 ContentUnavailableView.search(text: normalizedSearchQuery)
             } else if !library.hasMoreFavoriteSongs {
-                ContentUnavailableView(
-                    "ui.library.no_favorite_songs",
-                    systemImage: "heart",
-                    description: Text(
-                        "ui.library.no_favorite_songs.message"
-                    )
-                )
+                ContentUnavailableView {
+                    VStack(spacing: 14) {
+                        LibraryFavoritesArtwork().frame(width: 140, height: 140)
+                        Text("ui.library.no_favorite_songs")
+                    }
+                } description: {
+                    Text("ui.library.no_favorite_songs.message")
+                }
             }
         }
     }

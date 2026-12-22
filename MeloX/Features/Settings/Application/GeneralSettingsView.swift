@@ -60,10 +60,7 @@ struct GeneralSettingsView: View {
 
                 Picker("ui.settings.general.default_launch_page", selection: $settings.defaultLaunchTab) {
                     ForEach(settings.visibleTabs) { tab in
-                        Label(
-                            tab.settingsTitle,
-                            systemImage: tab.systemImage
-                        )
+                        tab.navigationLabel(title: tab.settingsTitle)
                             .tag(tab)
                     }
                 }
@@ -113,16 +110,29 @@ struct GeneralSettingsView: View {
 
                     Picker(
                         "ui.settings.general.library.default_page",
-                        selection: $settings.defaultLibraryPage
+                        selection: Binding<LibraryPage?>(
+                            get: {
+                                settings.visibleTabs.contains(.library) && settings.opensLibraryOverview
+                                    ? nil : settings.defaultLibraryPage
+                            },
+                            set: { page in
+                                settings.opensLibraryOverview = page == nil
+                                if let page { settings.defaultLibraryPage = page }
+                            }
+                        )
                     ) {
+                        if settings.visibleTabs.contains(.library) {
+                            AppTab.library.navigationLabel(title: L10n.string("ui.ios.library.overview"))
+                                .tag(nil as LibraryPage?)
+                        }
                         ForEach(settings.embeddedLibraryPages) { page in
                             Label(page.title, systemImage: page.systemImage)
-                                .tag(page)
+                                .tag(Optional(page))
                         }
                     }
                     .disabled(settings.restoresLastLibraryPage)
                 } header: {
-                    Text("ui.navigation.library")
+                    Text("ui.ios.library.title")
                 } footer: {
                     if settings.restoresLastLibraryPage {
                         Text("ui.settings.general.library.restore.footer")

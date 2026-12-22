@@ -159,6 +159,7 @@ final class AppSettings {
         static let defaultLaunchTab = "defaultLaunchTab"
         static let restoresLastSelectedTab = "restoresLastSelectedTab"
         static let lastSelectedTab = "lastSelectedTab"
+        static let opensLibraryOverview = "opensLibraryOverview"
         static let defaultLibraryPage = "defaultLibraryPage"
         static let restoresLastLibraryPage = "restoresLastLibraryPage"
         static let lastLibraryPage = "lastLibraryPage"
@@ -501,6 +502,10 @@ final class AppSettings {
         didSet {
             defaults.set(lastSelectedTab.rawValue, forKey: Key.lastSelectedTab)
         }
+    }
+
+    var opensLibraryOverview: Bool {
+        didSet { defaults.set(opensLibraryOverview, forKey: Key.opensLibraryOverview) }
     }
 
     var defaultLibraryPage: LibraryPage {
@@ -1321,6 +1326,7 @@ final class AppSettings {
         lastSelectedTab = AppTab(
             rawValue: defaults.string(forKey: Key.lastSelectedTab) ?? ""
         ) ?? .home
+        opensLibraryOverview = defaults.object(forKey: Key.opensLibraryOverview) as? Bool ?? true
         defaultLibraryPage = LibraryPage(
             rawValue: defaults.string(forKey: Key.defaultLibraryPage) ?? ""
         ) ?? .songs

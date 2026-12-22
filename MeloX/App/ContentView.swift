@@ -35,6 +35,7 @@ struct ContentView: View {
     @Environment(FloatingLyricsController.self) private var floatingLyrics
 
     @State private var selectedTab: AppTab
+    @State private var hasOpenedLibrary = false
     @State private var search = SearchTabState()
     @State private var navigationPaths = Dictionary(
         uniqueKeysWithValues: AppTab.allCases.map {
@@ -440,12 +441,12 @@ struct ContentView: View {
         )) {
             ForEach(displayedPrimaryTabs) { tab in
                 Tab(
-                    tab.title,
-                    systemImage: tab.systemImage,
                     value: tab,
                     role: tab == .search && !usesTabletNavigation ? .search : nil
                 ) {
                     tabNavigationStack(for: tab)
+                } label: {
+                    tab.navigationLabel(title: tab.title)
                 }
             }
 
@@ -462,7 +463,7 @@ struct ContentView: View {
                 }
 
                 if !sidebarLibraryTabs.isEmpty {
-                    TabSection("ui.navigation.library") {
+                    TabSection("ui.ios.library.title") {
                         ForEach(sidebarLibraryTabs) { tab in
                             Tab(
                                 tab.libraryPage?.title ?? tab.title,
@@ -507,6 +508,14 @@ struct ContentView: View {
                 .toolbar {
                     primaryToolbar(for: tab)
                 }
+                .navigationDestination(for: LibraryPage.self) { page in
+                    LibraryView(fixedPage: page)
+                        .onAppear {
+                            if tab == .library, settings.embeddedLibraryPages.contains(page) {
+                                settings.lastLibraryPage = page
+                            }
+                        }
+                }
                 .navigationDestination(for: ContentRoute.self) { route in
                     contentDestination(for: route)
                 }
@@ -538,7 +547,15 @@ struct ContentView: View {
         case .explore:
             ExploreView()
         case .library:
-            LibraryView()
+            LibraryOverview()
+                .onAppear {
+                    guard !hasOpenedLibrary else { return }
+                    hasOpenedLibrary = true
+                    guard settings.restoresLastLibraryPage || !settings.opensLibraryOverview,
+                          !settings.embeddedLibraryPages.isEmpty,
+                          navigationPaths[.library]?.isEmpty == true else { return }
+                    navigationPaths[.library]?.append(settings.initialLibraryPage)
+                }
         case .search:
             SearchView(search: search)
                 .modifier(SearchTabConfiguration(search: search))

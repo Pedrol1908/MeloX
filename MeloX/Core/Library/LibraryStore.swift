@@ -212,8 +212,7 @@ final class LibraryStore {
             do {
                 loadedPlaylists = try await api.userPlaylists(userID: loadedProfile.id)
                 guard isCurrentRefresh(cookie) else { return }
-                // 网易云把“我喜欢的音乐”作为返回列表的第一项；参考项目
-                // 同样在歌单页隐藏这一项，歌曲页单独展示其中的歌曲。
+                // “我喜欢的音乐”在返回列表首位。单独展示，避免参与普通歌单的排序和删除。
                 likedPlaylistID = loadedPlaylists.first?.id
                 favoritePlaylists = Array(loadedPlaylists.dropFirst())
             } catch is CancellationError {

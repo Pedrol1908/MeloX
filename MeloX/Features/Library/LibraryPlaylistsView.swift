@@ -12,28 +12,32 @@ struct LibraryPlaylistsView: View {
     @State private var isDeletingPlaylist = false
     @State private var deletionError: String?
 
-
     var body: some View {
         List {
-            if !isSearching, let userID = library.profile?.id {
-                Section("ui.library.section.mine") {
-                    NavigationLink {
-                        UserListeningRankView(userID: userID)
-                    } label: {
-                        Label(
-                            "ui.library.my_listening_rank",
-                            systemImage: "chart.bar.xaxis"
-                        )
+            if showsFavorites {
+                NavigationLink(value: LibraryPage.songs) {
+                    HStack(spacing: 12) {
+                        LibraryFavoritesArtwork().frame(width: 64, height: 64)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(AppTab.librarySongs.title)
+                            Text(L10n.format("ui.common.song_count", library.favoriteSongTotalCount))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
                     }
-                    .accessibilityHint("ui.library.my_listening_rank.hint")
                 }
             }
 
-            Section(
-                isSearching
-                    ? L10n.string("ui.common.search_results")
-                    : L10n.string("ui.common.playlists")
-            ) {
+            if !isSearching, let userID = library.profile?.id {
+                NavigationLink {
+                    UserListeningRankView(userID: userID)
+                } label: {
+                    Label("ui.library.my_listening_rank", systemImage: "chart.bar.xaxis")
+                }
+                .accessibilityHint("ui.library.my_listening_rank.hint")
+            }
+
+            Section {
                 ForEach(displayedPlaylists) { playlist in
                     NavigationLink(value: MusicRoute.playlist(playlist)) {
                         LibraryPlaylistRow(playlist: playlist)
@@ -109,24 +113,10 @@ struct LibraryPlaylistsView: View {
             await library.refresh(force: true)
         }
         .overlay {
-            Group {
-                if displayedPlaylists.isEmpty {
-                    if isSearching {
-                        ContentUnavailableView.search(
-                            text: normalizedSearchQuery
-                        )
-                    } else {
-                        ContentUnavailableView(
-                            "ui.library.no_favorite_playlists",
-                            systemImage: "music.note.list",
-                            description: Text(
-                                "ui.library.no_favorite_playlists.message"
-                            )
-                        )
-                    }
-                }
+            if isSearching, displayedPlaylists.isEmpty, !showsFavorites {
+                ContentUnavailableView.search(text: normalizedSearchQuery)
+                    .allowsHitTesting(false)
             }
-            .allowsHitTesting(false)
         }
     }
 
@@ -148,6 +138,10 @@ struct LibraryPlaylistsView: View {
         !normalizedSearchQuery.isEmpty
     }
 
+    private var showsFavorites: Bool {
+        !isSearching || AppTab.librarySongs.title.localizedCaseInsensitiveContains(normalizedSearchQuery)
+    }
+
     private var displayedPlaylists: [Playlist] {
         filterLibraryPlaylists(
             library.favoritePlaylists,
@@ -161,13 +155,13 @@ private struct LibraryPlaylistRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            ArtworkImage(url: playlist.artworkURL, cornerRadius: 7)
-                .frame(width: 54, height: 54)
+            ArtworkImage(url: playlist.artworkURL, cornerRadius: 6)
+                .frame(width: 64, height: 64)
             VStack(alignment: .leading, spacing: 4) {
                 Text(playlist.name)
                     .lineLimit(1)
                 Text(L10n.format("ui.common.song_count", playlist.trackCount))
-                    .font(.caption)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
         }

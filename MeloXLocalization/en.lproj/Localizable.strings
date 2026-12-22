@@ -18,6 +18,8 @@
 "ui.navigation.explore" = "Explore";
 "ui.navigation.home" = "Home";
 "ui.navigation.library" = "Library";
+"ui.ios.library.title" = "Library";
+"ui.ios.library.overview" = "Library Home";
 "ui.navigation.library.liked_playlists" = "Favorite Playlists";
 "ui.navigation.library.liked_albums" = "Favorite Albums";
 "ui.explore.featured.title" = "Top Picks for You";
