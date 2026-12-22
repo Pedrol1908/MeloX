@@ -133,8 +133,19 @@ with wave.open("build/fixtures/fixture.wav","wb") as f:
     f.setparams((2,2,44100,0,'NONE',''))
     f.writeframes(b''.join(struct.pack('<h',int(1000*math.sin(i*0.06269)))*2 for i in range(44100*12)))
 PY
-device=$(xcrun simctl list -j devices available | python3 -c 'import json,sys; print(next(x["udid"] for k,v in json.load(sys.stdin)["devices"].items() if "iOS-27-" in k for x in v if x["name"]=="iPhone 17"))')
-echo "Using iPhone 17 simulator $device"
+sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+device=$(xcrun simctl list -j devices available | python3 -c '
+import json, sys
+prefix = "com.apple.CoreSimulator.SimRuntime.iOS-" + sys.argv[1].split(".")[0] + "-"
+preferred = "com.apple.CoreSimulator.SimRuntime.iOS-" + sys.argv[1].replace(".", "-")
+runtimes = json.load(sys.stdin)["devices"]
+matches = [item["udid"] for key in sorted(runtimes, key=lambda k: k != preferred) if key.startswith(prefix)
+           for item in runtimes[key] if item["name"] == "iPhone 17"]
+if not matches:
+    raise SystemExit("Missing iPhone 17 simulator for iOS " + sys.argv[1])
+print(matches[0])
+' "$sdk")
+echo "Using iPhone 17 simulator $device, SDK $sdk"
 xcodebuild -project MeloX.xcodeproj -scheme MeloX -configuration Debug -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/Sim ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build >build/simulator.log 2>&1 || { grep -E 'error:|failed|FAILED' build/simulator.log | tail -45; exit 1; }
 xcrun simctl boot "$device"
 xcrun simctl bootstatus "$device" -b

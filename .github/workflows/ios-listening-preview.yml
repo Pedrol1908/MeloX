@@ -12,6 +12,7 @@ on:
           - device
           - device-xcode26
           - library
+          - library-xcode26
         default: all
 
 permissions:
@@ -24,7 +25,7 @@ concurrency:
 jobs:
   simulator:
     if: inputs.mode != 'device' && inputs.mode != 'device-xcode26'
-    runs-on: xcode-27
+    runs-on: ${{ inputs.mode == 'library-xcode26' && 'macos-26-intel' || 'xcode-27' }}
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v6
@@ -36,7 +37,7 @@ jobs:
           MODE: ${{ inputs.mode }}
         run: |
           version=27.1
-          if [[ "$MODE" == "device-xcode26" ]]; then version=26.6; fi
+          if [[ "$MODE" == *-xcode26 ]]; then version=26.6; fi
           for app in "/Applications/Xcode_${version}.app" "/Applications/Xcode_${version}.0.app" /Applications/Xcode.app; do
             if [[ -d "$app" ]]; then
               sudo xcode-select -s "$app/Contents/Developer"
@@ -47,7 +48,7 @@ jobs:
           xcrun --sdk iphoneos --show-sdk-version
       - name: Capture iPhone previews and run applicable checks
         env:
-          MELOX_LIBRARY_PREVIEW_ONLY: ${{ inputs.mode == 'library' }}
+          MELOX_LIBRARY_PREVIEW_ONLY: ${{ startsWith(inputs.mode, 'library') }}
         run: bash Tools/Tests/preview_simulator.sh
       - uses: actions/upload-artifact@v7
         if: always()
@@ -59,7 +60,7 @@ jobs:
           retention-days: 7
 
   ipa:
-    if: inputs.mode != 'library'
+    if: inputs.mode != 'library' && inputs.mode != 'library-xcode26'
     # The optional Intel build uses iOS 26 layouts. Default builds keep iOS 27.1 support.
     runs-on: ${{ inputs.mode == 'device-xcode26' && 'macos-26-intel' || 'xcode-27' }}
     timeout-minutes: 60
