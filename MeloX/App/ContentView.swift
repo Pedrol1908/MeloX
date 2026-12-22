@@ -440,10 +440,8 @@ struct ContentView: View {
             }
         )) {
             ForEach(displayedPrimaryTabs) { tab in
-                Tab(
-                    value: tab,
-                    role: tab == .search && !usesTabletNavigation ? .search : nil
-                ) {
+                // Keep Search in the same tab bar, including builds linked against iOS 26.
+                Tab(value: tab) {
                     tabNavigationStack(for: tab)
                 } label: {
                     tab.navigationLabel(title: tab.title)

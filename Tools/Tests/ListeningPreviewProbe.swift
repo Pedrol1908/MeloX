@@ -34,6 +34,8 @@ struct ListeningPreviewProbe: View {
                     .id(screen)
             case 9:
                 NavigationStack { FavoritesCoverSettingsView() }
+            case 10:
+                ContentView(initialTab: .search)
             default: Color.black
             }
         }
@@ -117,6 +119,8 @@ struct ListeningPreviewProbe: View {
         settings.defaultLibraryPage = .albums
         screen = 8
         await capture("albums")
+        screen = 10
+        await capture("search-tab")
         screen = 0
     }
 

@@ -162,7 +162,7 @@ launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/melox
 echo "$launch"
 pid=$(echo "$launch"|awk '{print $2}')
 for i in {1..240}; do
-    for name in library favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums scrub queue playlist suggestions results; do
+    for name in library favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab scrub queue playlist suggestions results; do
         if [[ ! -e "$docs/$name.done" ]] && grep -qs "^Capture $name$" "$docs/report.txt"; then
             xcrun simctl io "$device" screenshot "build/probe/$name.png"
             if [[ "$name" == library || "$name" == favorites || "$name" == suggestions ]]; then
@@ -219,7 +219,7 @@ from pathlib import Path
 import os, re
 r = Path("build/probe/report.txt").read_text()
 screens = ("library", "library-light", "favorites-light", "playlists", "albums",
-           "favorites-gradient", "favorites-collage", "favorites-photo", "cover-settings")
+           "favorites-gradient", "favorites-collage", "favorites-photo", "cover-settings", "search-tab")
 # An artwork-derived palette may override the system appearance in both captures.
 assert Path("build/probe/favorites.png").stat().st_size > 10000
 assert "Favorite covers checked, photo saved, restored and removed" in r
