@@ -4,6 +4,8 @@ import UIKit
 
 /// An active output only. Neither discovery nor microphone access is needed.
 struct AudioOutputPort {
+    static let pro3Symbol = "airpods.pro.gen3"
+
     let type: AVAudioSession.Port
     let name: String
     private let uid: String
@@ -53,7 +55,8 @@ struct AudioOutputPort {
                 return symbol
             }
         }
-        if let key, let saved = defaults.string(forKey: key), UIImage(systemName: saved) != nil {
+        if let key, let saved = defaults.string(forKey: key),
+           saved == Self.pro3Symbol || UIImage(systemName: saved) != nil {
             return saved
         }
         switch type {
@@ -67,7 +70,7 @@ struct AudioOutputPort {
     // for renamed SF Symbols and use only glyphs available on the running OS.
     private static let matches: [(terms: [String], symbols: [String])] = [
         (["airpodspro3", "airpodsprogen3", "airpodspro第3代", "airpodspro第三代",
-          "a3063", "a3064", "a3065"], ["airpods.pro.gen3", "airpodspro", "airpods.pro"]),
+          "a3063", "a3064", "a3065"], [pro3Symbol]),
         (["airpodspro", "a3047", "a3048", "a3049", "a2931", "a2699", "a2698", "a2084", "a2083"],
          ["airpods.pro.gen1", "airpodspro", "airpods.pro"]),
         (["airpodsmax", "a3454", "a3184", "a2096"], ["airpodsmax", "airpods.max"]),
@@ -104,7 +107,8 @@ struct AudioOutputPort {
         let text = normalized.filter { $0.isNumber || $0.isLetter }
         guard !text.isEmpty else { return nil }
         for match in matches where match.terms.contains(where: { text.contains($0) }) {
-            return match.symbols.first { UIImage(systemName: $0) != nil }
+            // The third-generation outline also has a local drawing on older systems.
+            return match.symbols.first { $0 == pro3Symbol || UIImage(systemName: $0) != nil }
         }
         return nil
     }

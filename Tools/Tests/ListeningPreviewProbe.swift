@@ -109,12 +109,13 @@ struct ListeningPreviewProbe: View {
         precondition(settings.floatingLyrics.usesAirPlaySlot)
         let resolve = NowPlayingAudioOutput.presentation(for:)
         let pro = UIImage(systemName: "airpods.pro.gen1") != nil ? "airpods.pro.gen1" : "airpodspro"
-        let pro3 = UIImage(systemName: "airpods.pro.gen3") != nil ? "airpods.pro.gen3" : "airpodspro"
-        log("Pro symbols on this OS: earlier \(pro), third generation \(pro3)")
+        let pro3 = "airpods.pro.gen3"
+        let nativePro3 = UIImage(systemName: pro3) != nil
+        log("Pro symbols on this OS: earlier \(pro), native third generation \(nativePro3)")
         for model in ["AirPods Pro 3", "AirPods Pro (第 3 代)", "A3063", "A3064", "A3065"] {
             precondition(resolve([.init(.bluetoothA2DP, model)])?.symbol == pro3)
         }
-        if pro3 == "airpods.pro.gen3" {
+        if nativePro3 {
             func rendered(_ symbol: String) -> Data {
                 let size = CGSize(width: 80, height: 80)
                 return UIGraphicsImageRenderer(size: size).pngData { _ in
@@ -148,7 +149,7 @@ struct ListeningPreviewProbe: View {
         precondition(resolve([.init(.bluetoothA2DP, "Beats Solo 4")])?.symbol == "beats.headphones")
         precondition(resolve([.init(.bluetoothA2DP, "Powerbeats Pro 2")])?.symbol?.hasPrefix("beats.") == true)
         precondition(resolve([.init(.bluetoothA2DP, "WF-1000XM5")])?.symbol?.hasPrefix("earbuds") == true)
-        precondition(resolve([.init(.airPlay, "晚风")])?.symbol == nil)
+        precondition(resolve([.init(.airPlay, "午后听着海浪一起等晚风回来")])?.symbol == nil)
         log("Per-port rename, distinct devices, AirPods, Beats and earbuds checked")
         screen = 11
         await capture("artwork")
@@ -161,9 +162,9 @@ struct ListeningPreviewProbe: View {
         changeOutput(.bluetoothA2DP, " AirPods Pro ")
         await capture("headphones")
         precondition(Self.observedOutput == NowPlayingAudioOutput.Output(name: "AirPods Pro", symbol: pro))
-        changeOutput(.bluetoothA2DP, "晚风")
+        changeOutput(.bluetoothA2DP, "午后听着海浪一起等晚风回来")
         await capture("headphones-renamed")
-        precondition(Self.observedOutput == NowPlayingAudioOutput.Output(name: "晚风", symbol: pro3))
+        precondition(Self.observedOutput == NowPlayingAudioOutput.Output(name: "午后听着海浪一起等晚风回来", symbol: pro3))
         changeOutput(.bluetoothA2DP, "Beats Studio Buds")
         await capture("headphones-beats")
         precondition(Self.observedOutput?.symbol == "beats.studiobuds")

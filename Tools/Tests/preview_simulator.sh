@@ -91,7 +91,7 @@ replace("MeloX/Features/Library/LibraryShelf.swift", "                    .paddi
                     .padding(.top, 22)""")
 # A synthetic alias exercises the optional local profile without publishing device names.
 import base64, hashlib, plistlib
-identifier = base64.b64encode(hashlib.sha256("晚风".encode()).digest()).decode()
+identifier = base64.b64encode(hashlib.sha256("午后听着海浪一起等晚风回来".encode()).digest()).decode()
 Path("MeloX/AudioOutputModels.plist").write_bytes(plistlib.dumps({identifier: "AirPods Pro 3"}))
 # Only substitute the hardware route source in this simulator checkout.
 replace("MeloX/Features/Player/NowPlaying/NowPlayingAudioOutput.swift", """
