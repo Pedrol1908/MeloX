@@ -30,7 +30,9 @@ final class LyricsLiveActivityArtworkStore {
     private var task: Task<Void, Never>?
 
     init() {
-        removeLegacyDiskCache()
+        if Bundle.main.bundleIdentifier == "moye.MeloX" {
+            removeLegacyDiskCache()
+        }
     }
 
     deinit {

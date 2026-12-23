@@ -6,11 +6,18 @@ BUILD="${BUILD_DIR:-$ROOT/build}"
 PROJECT="$ROOT/MeloX.xcodeproj"
 BUILD_VARIANT="${MELOX_BUILD_BUNDLE_VARIANT:-legacy}"
 SCHEME="MeloX"
+XCODE_OPTIONS=(-configuration Release)
 APP_NAME="MeloX"
 DERIVED_DATA="$BUILD/DerivedData-iOS"
 STAGING="$BUILD/IPA"
-IPA_PATH="$BUILD/MeloX-iOS-unsigned.ipa"
-NO_WATCH_IPA_PATH="$BUILD/MeloX-iOS-no-watch-unsigned.ipa"
+if [[ "$BUILD_VARIANT" == "dev2" ]]; then
+  DEV2_VERSION="2.1.0"
+  IPA_PATH="$BUILD/MeowX-$DEV2_VERSION-with-Watch-unsigned.ipa"
+  NO_WATCH_IPA_PATH="$BUILD/MeowX-$DEV2_VERSION-iPhone-unsigned.ipa"
+else
+  IPA_PATH="$BUILD/MeloX-iOS-unsigned.ipa"
+  NO_WATCH_IPA_PATH="$BUILD/MeloX-iOS-no-watch-unsigned.ipa"
+fi
 RELEASE_NOTES_PATH="$BUILD/ReleaseNotes.json"
 RELEASE_NOTES_MARKDOWN_PATH="$BUILD/ReleaseNotes.md"
 TEMPORARY_PROJECT=""
@@ -67,6 +74,21 @@ case "$BUILD_VARIANT" in
     EXPECTED_WIDGET_BUNDLE_ID="moye.MeloX.LyricsWidget"
     EXPECTED_WATCH_BUNDLE_ID="moye.MeloX.watchkitapp"
     ;;
+  dev2)
+    # Separate installation, widget and watch companion. Keep the executable and credits intact.
+    EXPECTED_APP_BUNDLE_ID="com.pedrol1908.meowx.dev2"
+    EXPECTED_WIDGET_BUNDLE_ID="$EXPECTED_APP_BUNDLE_ID.LyricsWidget"
+    EXPECTED_WATCH_BUNDLE_ID="$EXPECTED_APP_BUNDLE_ID.watchkitapp"
+    IFS=. read -r major minor patch <<< "$DEV2_VERSION"
+    printf -v DEV2_BUILD '91%d%02d%02d' "$major" "$minor" "$patch"
+    XCODE_OPTIONS+=(
+      "MELOX_IOS_IDENTIFIER=$EXPECTED_APP_BUNDLE_ID"
+      "MELOX_IOS_NAME=MeowX"
+      "MELOX_IOS_SCHEME=meowx"
+      "MARKETING_VERSION=$DEV2_VERSION"
+      "CURRENT_PROJECT_VERSION=$DEV2_BUILD"
+    )
+    ;;
   testflight)
     # TestFlight 使用项目当前的 App Store Connect 身份。
     EXPECTED_APP_BUNDLE_ID="azki.moye.MeloX"
@@ -75,7 +97,7 @@ case "$BUILD_VARIANT" in
     ;;
   *)
     echo "Unknown MELOX_BUILD_BUNDLE_VARIANT / 未知构建变体：${BUILD_VARIANT}"
-    echo "Available values / 可用值：legacy, testflight"
+    echo "Available values / 可用值：legacy, dev2, testflight"
     exit 1
     ;;
 esac
@@ -85,7 +107,7 @@ echo "========== Build iOS Release / 构建 iOS Release（${BUILD_VARIANT}）===
 xcodebuild clean build \
   -project "$PROJECT" \
   -scheme "$SCHEME" \
-  -configuration Release \
+  "${XCODE_OPTIONS[@]}" \
   -destination "generic/platform=iOS" \
   -derivedDataPath "$DERIVED_DATA" \
   REGISTER_APP_GROUPS=NO \
@@ -137,7 +159,23 @@ assert_bundle_identifier "$APP_PATH" "$EXPECTED_APP_BUNDLE_ID" "MeloX"
 assert_bundle_identifier "$WIDGET_PATH" "$EXPECTED_WIDGET_BUNDLE_ID" "MeloXLyricsWidget"
 assert_bundle_identifier "$WATCH_PATH" "$EXPECTED_WATCH_BUNDLE_ID" "MeloX Watch App"
 
-if [[ "$BUILD_VARIANT" == "legacy" ]]; then
+if [[ "$BUILD_VARIANT" == "dev2" ]]; then
+  for target in "$APP_PATH" "$WIDGET_PATH" "$WATCH_PATH"; do
+    [[ "$(plutil -extract CFBundleShortVersionString raw "$target/Info.plist")" == "$DEV2_VERSION" ]]
+    [[ "$(plutil -extract CFBundleVersion raw "$target/Info.plist")" == "$DEV2_BUILD" ]]
+  done
+  [[ "$(plutil -extract CFBundleDisplayName raw "$APP_PATH/Info.plist")" == "MeowX" ]]
+  [[ "$(plutil -extract CFBundleDisplayName raw "$WATCH_PATH/Info.plist")" == "MeowX" ]]
+  [[ "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$APP_PATH/Info.plist")" == "meowx" ]]
+  # Localized widget names override Info.plist. Only touch the unsigned build product.
+  for strings in "$WIDGET_PATH"/*.lproj/InfoPlist.strings; do
+    [[ -f "$strings" ]] || continue
+    name="$(plutil -extract CFBundleDisplayName raw "$strings")"
+    plutil -replace CFBundleDisplayName -string "${name/MeloX/MeowX}" "$strings"
+  done
+fi
+
+if [[ "$BUILD_VARIANT" == "legacy" || "$BUILD_VARIANT" == "dev2" ]]; then
   WATCH_COMPANION_BUNDLE_ID="$(
     /usr/libexec/PlistBuddy \
       -c 'Print :WKCompanionAppBundleIdentifier' \

@@ -90,14 +90,15 @@ jobs:
         run: python3 Tools/Tests/test_lyrics_smoothness_and_cascade.py LyricsSmoothnessAndCascadeTests.test_ios_clock_refresh_and_planner
       - name: Build unsigned device packages
         env:
+          MELOX_BUILD_BUNDLE_VARIANT: dev2
           RELEASE_NOTES_CURRENT_REF: ${{ github.sha }}
         run: bash build_ios_unsigned.sh
       - uses: actions/upload-artifact@v7
         with:
-          name: MeloX-iOS-preview
+          name: MeowX-iOS-dev2
           path: |
-            build/MeloX-iOS-no-watch-unsigned.ipa
-            build/MeloX-iOS-unsigned.ipa
+            build/MeowX-*-iPhone-unsigned.ipa
+            build/MeowX-*-with-Watch-unsigned.ipa
             build/ReleaseNotes.json
             build/ReleaseNotes.md
           if-no-files-found: error

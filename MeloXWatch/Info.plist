@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>MeloX</string>
+	<string>$(MELOX_IOS_NAME)</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -27,7 +27,7 @@
 		<string>audio</string>
 	</array>
 	<key>WKCompanionAppBundleIdentifier</key>
-	<string>azki.moye.MeloX</string>
+	<string>$(MELOX_IOS_IDENTIFIER)</string>
 	<key>WKPrefersNetworkUponForeground</key>
 	<true/>
 	<key>WKRunsIndependentlyOfCompanionApp</key>

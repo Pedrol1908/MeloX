@@ -74,7 +74,7 @@ extension Bundle {
     }
 
     /// Build numbers use a fixed `91` prefix, one digit for major, and two
-    /// digits each for minor/patch. The short version stays fixed at 2.0.
+    /// digits each for minor/patch.
     var appReleaseVersion: String {
         AppVersion.releaseVersion(fromBuildNumber: appBuildNumber)
             ?? appBuildNumber
