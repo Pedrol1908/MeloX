@@ -154,10 +154,16 @@ struct ListeningPreviewProbe: View {
             try await Task.sleep(for: .seconds(1))
             navigate("push")
             await capture("favorites-nested")
+            // Cancel in-flight loads while both the tab and the pushed copy
+            // of the same page have been mounted by the tab view.
             for _ in 0..<3 {
+                settings.favoritesCover.style = .collage
                 navigate("favorites")
-                try await Task.sleep(for: .milliseconds(350))
+                try await Task.sleep(for: .milliseconds(120))
+                settings.favoritesCover.style = .latest
+                try await Task.sleep(for: .milliseconds(180))
                 navigate("library")
+                settings.favoritesCover.style = .playlist
                 try await Task.sleep(for: .milliseconds(350))
             }
             navigate("pop")

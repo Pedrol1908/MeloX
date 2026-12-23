@@ -117,7 +117,7 @@ struct LibraryView: View {
                 NeteaseLoginView()
             }
         }
-        .task(id: settings.cookie) {
+        .libraryLoad(id: settings.cookie) { _ in
             await library.refresh()
         }
         .libraryErrorAlert()

@@ -33,12 +33,17 @@ struct FavoritesCoverSource: Equatable {
             return image
         }
         if style == .collage, albums.count == 4 {
-            async let a = load(albums[0])
-            async let b = load(albums[1])
-            async let c = load(albums[2])
-            async let d = load(albums[3])
-            let images = await [a, b, c, d]
-            let tiles = images.compactMap { $0 }
+            // Nuke starts all requests immediately. Awaiting the handles in
+            // order keeps the album positions stable without nested async lets.
+            let requests = albums.map { ImagePipeline.shared.imageTask(with: $0) }
+            defer {
+                if Task.isCancelled { requests.forEach { $0.cancel() } }
+            }
+            var tiles: [UIImage] = []
+            for request in requests {
+                guard !Task.isCancelled else { return nil }
+                if let tile = try? await request.image { tiles.append(tile) }
+            }
             guard !Task.isCancelled else { return nil }
             if tiles.count == 4 { return mosaic(tiles) }
             if let first = tiles.first { return first }
@@ -109,7 +114,7 @@ struct LibraryFavoritesArtwork: View {
             }
             .clipShape(.rect(cornerRadius: cornerRadius))
             .accessibilityHidden(true)
-            .task(id: source) {
+            .libraryLoad(id: source) { source in
                 if cover?.source != source {
                     let loaded = await source.image()
                     guard !Task.isCancelled else { return }

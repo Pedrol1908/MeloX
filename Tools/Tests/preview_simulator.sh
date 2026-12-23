@@ -177,7 +177,10 @@ if not matches:
 print(matches[0])
 ' "$sdk")
 echo "Using iPhone 17 simulator $device, SDK $sdk"
-xcodebuild -project MeloX.xcodeproj -scheme MeloX -configuration Debug -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/Sim ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build >build/simulator.log 2>&1 || { grep -E 'error:|failed|FAILED' build/simulator.log | tail -45; exit 1; }
+# Exercise optimized async cleanup while retaining the debug-only fixtures.
+swift_optimization=-Onone
+if [[ "${MELOX_LIBRARY_PREVIEW_ONLY:-false}" == true ]]; then swift_optimization=-O; fi
+xcodebuild -project MeloX.xcodeproj -scheme MeloX -configuration Debug SWIFT_OPTIMIZATION_LEVEL="$swift_optimization" -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/Sim ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build >build/simulator.log 2>&1 || { grep -E 'error:|failed|FAILED' build/simulator.log | tail -45; exit 1; }
 xcrun simctl boot "$device"
 xcrun simctl bootstatus "$device" -b
 xcrun simctl ui "$device" appearance dark

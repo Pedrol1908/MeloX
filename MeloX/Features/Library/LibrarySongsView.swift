@@ -70,10 +70,10 @@ struct LibrarySongsView: View {
                     .listRowBackground(Color.clear)
             }
             .scrollContentBackground(.hidden)
-            .task(id: songToLocate) {
-                if let songToLocate { await locateSong(songToLocate) }
+            .libraryLoad(id: songToLocate) { songID in
+                await locateSong(songID)
             }
-            .task(id: trackLocator.request) {
+            .libraryLoad(id: trackLocator.request) { _ in
                 await trackLocator.scroll(using: proxy, reduceMotion: reduceMotion)
             }
         }
@@ -131,12 +131,7 @@ struct LibrarySongsView: View {
         .overlay {
             emptyState
         }
-        .task(
-            id: LibrarySongSearchRequest(
-                query: normalizedSearchQuery,
-                reloadToken: searchReloadToken
-            )
-        ) {
+        .libraryLoad(id: searchRequest) { _ in
             await prepareSearchResults(debounced: true)
         }
         .alert(
@@ -205,8 +200,13 @@ struct LibrarySongsView: View {
         !normalizedSearchQuery.isEmpty
     }
 
+    private var searchRequest: LibrarySongSearchRequest? {
+        guard isSearching else { return nil }
+        return LibrarySongSearchRequest(query: normalizedSearchQuery, reloadToken: searchReloadToken)
+    }
+
     private var isPreparingSearchResults: Bool {
-        searchPreparationID != nil
+        isSearching && searchPreparationID != nil
     }
 
     private var displayedSongs: [Song] {
