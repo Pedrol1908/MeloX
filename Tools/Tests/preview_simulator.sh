@@ -89,10 +89,14 @@ replace("MeloX/Features/Library/LibraryOverview.swift", "        .navigationTitl
 replace("MeloX/Features/Library/LibraryShelf.swift", "                    .padding(.top, 22)", """
                     .id("recent")
                     .padding(.top, 22)""")
+# A synthetic alias exercises the optional local profile without publishing device names.
+import base64, hashlib, plistlib
+identifier = base64.b64encode(hashlib.sha256("晚风".encode()).digest()).decode()
+Path("MeloX/AudioOutputModels.plist").write_bytes(plistlib.dumps({identifier: "AirPods Pro 3"}))
 # Only substitute the hardware route source in this simulator checkout.
 replace("MeloX/Features/Player/NowPlaying/NowPlayingAudioOutput.swift", """
         let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
-        output = Self.presentation(for: outputs.map { ($0.portType, $0.portName) })""", """
+        output = Self.presentation(for: outputs.map { AudioOutputPort($0) })""", """
         output = Self.presentation(for: ListeningPreviewProbe.previewOutputs)
         ListeningPreviewProbe.observedOutput = output""")
 replace("MeloX/Features/Cloud/CloudMusicView.swift", "            .fileImporter(", """
@@ -250,7 +254,7 @@ launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/melox
 echo "$launch"
 pid=$(echo "$launch"|awk '{print $2}')
 for i in {1..480}; do
-    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud cloud-manage artwork headphones headphones-max headphones-generic scrub queue playlist suggestions results; do
+    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud cloud-manage artwork headphones headphones-renamed headphones-beats headphones-max headphones-generic scrub queue playlist suggestions results; do
         if [[ ! -e "$docs/$name.done" ]] && grep -qs "^Capture $name$" "$docs/report.txt"; then
             xcrun simctl io "$device" screenshot "build/probe/$name.png"
             if [[ "$name" == library || "$name" == favorites || "$name" == suggestions ]]; then
@@ -329,7 +333,8 @@ r = Path("build/probe/report.txt").read_text()
 screens = ("library", "library-light", "pins", "recent", "favorites-light", "playlists", "albums",
            "favorites-gradient", "favorites-collage", "favorites-photo", "cover-settings", "search-tab",
            "favorites-many", "favorites-nested", "cloud", "cloud-manage", "artwork", "headphones",
-           "headphones-max", "headphones-generic")
+           "headphones-max", "headphones-generic", "headphones-renamed", "headphones-beats")
+assert "Per-port rename, distinct devices" in r
 assert "Default, customized and reset navigation checked" in r
 assert "Fixture output changes OK" in r
 assert "Favorites navigation OK" in r

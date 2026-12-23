@@ -102,35 +102,56 @@ struct ListeningPreviewProbe: View {
         log("DONE")
     }
 
-    static var previewOutputs: [(AVAudioSession.Port, String)] = [(.builtInSpeaker, "iPhone")]
+    static var previewOutputs: [AudioOutputPort] = [.init(.builtInSpeaker, "iPhone")]
     static var observedOutput: NowPlayingAudioOutput.Output?
 
     private func checkOutputRoutes() async {
         precondition(settings.floatingLyrics.usesAirPlaySlot)
         let resolve = NowPlayingAudioOutput.presentation(for:)
         precondition(resolve([]) == nil)
-        precondition(resolve([(.builtInReceiver, "iPhone"), (.headphones, "   ")]) == nil)
-        precondition(resolve([(.bluetoothHFP, "Headset"), (.bluetoothLE, "Headset")]) ==
+        precondition(resolve([.init(.builtInReceiver, "iPhone"), .init(.headphones, "   ")]) == nil)
+        precondition(resolve([.init(.bluetoothHFP, "Headset"), .init(.bluetoothLE, "Headset")]) ==
             NowPlayingAudioOutput.Output(name: "Headset", symbol: "headphones"))
-        precondition(resolve([(.airPlay, "Kitchen"), (.airPlay, "Desk")]) ==
+        precondition(resolve([.init(.airPlay, "Kitchen"), .init(.airPlay, "Desk")]) ==
             NowPlayingAudioOutput.Output(name: "Kitchen · Desk", symbol: nil))
-        precondition(resolve([(.bluetoothA2DP, "我的 AirPods Pro 2")])?.symbol == "airpodspro")
-        precondition(resolve([(.bluetoothA2DP, "AIRPODS")])?.symbol == "airpods")
-        precondition(resolve([(.headphones, "有线耳机")])?.symbol == "headphones")
-        precondition(resolve([(.carAudio, "汽车")])?.symbol == "car.fill")
-        precondition(resolve([(.airPlay, "HomePod mini")])?.symbol == "homepodmini")
-        precondition(resolve([(.airPlay, "客厅")])?.symbol == nil)
+        precondition(resolve([.init(.bluetoothA2DP, "我的 AirPods Pro 2")])?.symbol == "airpodspro")
+        precondition(resolve([.init(.bluetoothA2DP, "AIRPODS")])?.symbol == "airpods")
+        precondition(resolve([.init(.headphones, "有线耳机")])?.symbol == "headphones")
+        precondition(resolve([.init(.carAudio, "汽车")])?.symbol == "car.fill")
+        precondition(resolve([.init(.airPlay, "HomePod mini")])?.symbol == "homepodmini")
+        precondition(resolve([.init(.airPlay, "客厅")])?.symbol == nil)
+        let scratch = UserDefaults(suiteName: UUID().uuidString)!
+        let named = AudioOutputPort(.bluetoothA2DP, "Studio", uid: "pair-A", labels: ["A3063"])
+        precondition(named.deviceSymbol(defaults: scratch) == "airpodspro")
+        let renamed = AudioOutputPort(.bluetoothA2DP, "Evening", uid: "pair-A")
+        precondition(renamed.deviceSymbol(defaults: scratch) == "airpodspro")
+        let other = AudioOutputPort(.bluetoothA2DP, "Evening", uid: "pair-B")
+        precondition(other.deviceSymbol(defaults: scratch) == "headphones")
+        precondition(resolve([.init(.bluetoothA2DP, "AirPods 4")])?.symbol == "airpods.gen4")
+        precondition(resolve([.init(.bluetoothA2DP, "AirPods 3")])?.symbol == "airpods.gen3")
+        precondition(resolve([.init(.bluetoothA2DP, "Beats Studio Buds")])?.symbol == "beats.studiobuds")
+        precondition(resolve([.init(.bluetoothA2DP, "Beats Solo 4")])?.symbol == "beats.headphones")
+        precondition(resolve([.init(.bluetoothA2DP, "Powerbeats Pro 2")])?.symbol?.hasPrefix("beats.") == true)
+        precondition(resolve([.init(.bluetoothA2DP, "WF-1000XM5")])?.symbol?.hasPrefix("earbuds") == true)
+        precondition(resolve([.init(.airPlay, "晚风")])?.symbol == nil)
+        log("Per-port rename, distinct devices, AirPods, Beats and earbuds checked")
         screen = 11
         await capture("artwork")
         precondition(Self.observedOutput == nil)
 
         func changeOutput(_ port: AVAudioSession.Port, _ name: String) {
-            Self.previewOutputs = [(port, name)]
+            Self.previewOutputs = [.init(port, name)]
             NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil)
         }
         changeOutput(.bluetoothA2DP, " AirPods Pro ")
         await capture("headphones")
         precondition(Self.observedOutput == NowPlayingAudioOutput.Output(name: "AirPods Pro", symbol: "airpodspro"))
+        changeOutput(.bluetoothA2DP, "晚风")
+        await capture("headphones-renamed")
+        precondition(Self.observedOutput == NowPlayingAudioOutput.Output(name: "晚风", symbol: "airpodspro"))
+        changeOutput(.bluetoothA2DP, "Beats Studio Buds")
+        await capture("headphones-beats")
+        precondition(Self.observedOutput?.symbol == "beats.studiobuds")
         changeOutput(.bluetoothA2DP, "AirPods Max")
         await capture("headphones-max")
         precondition(Self.observedOutput == NowPlayingAudioOutput.Output(name: "AirPods Max", symbol: "airpodsmax"))
