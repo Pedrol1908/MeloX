@@ -296,7 +296,7 @@ struct ArtistTopSongsView: View {
         }
         .foregroundStyle(.primary)
         .environment(\.colorScheme, palette.colorScheme)
-        .toolbarColorScheme(palette.colorScheme, for: .navigationBar, .tabBar)
+        .toolbarColorScheme(palette.colorScheme, for: .navigationBar)
         .navigationTitle("ui.artist.top_songs")
         .navigationBarTitleDisplayMode(.inline)
     }

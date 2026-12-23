@@ -126,6 +126,12 @@ struct ListeningPreviewProbe: View {
         precondition(UIImage(named: "LibraryTab") != nil)
         screen = 5
         await capture("library")
+        NotificationCenter.default.post(name: Notification.Name("MeloXPreviewPins"), object: "edit")
+        await capture("pins")
+        NotificationCenter.default.post(name: Notification.Name("MeloXPreviewPins"), object: "close")
+        try? await Task.sleep(for: .seconds(1))
+        NotificationCenter.default.post(name: Notification.Name("MeloXPreviewRecent"), object: nil)
+        await capture("recent")
         await checkFavoritesNavigation()
         screen = 6
         await checkFavoritesCovers()

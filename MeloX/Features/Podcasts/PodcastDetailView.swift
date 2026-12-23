@@ -69,11 +69,7 @@ struct PodcastDetailView: View {
             prompt: Text("ui.podcasts.search_prompt")
         )
         .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(
-            interfaceColorScheme,
-            for: .navigationBar,
-            .tabBar
-        )
+        .toolbarColorScheme(interfaceColorScheme, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {

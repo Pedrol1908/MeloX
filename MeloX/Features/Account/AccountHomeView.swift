@@ -49,7 +49,7 @@ struct AccountHomeView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(interfaceColorScheme, for: .navigationBar, .tabBar)
+        .toolbarColorScheme(interfaceColorScheme, for: .navigationBar)
         .toolbar {
             accountToolbar
         }

@@ -112,7 +112,7 @@ struct ArtistAlbumsGridView: View {
         }
         .foregroundStyle(.primary)
         .environment(\.colorScheme, palette.colorScheme)
-        .toolbarColorScheme(palette.colorScheme, for: .navigationBar, .tabBar)
+        .toolbarColorScheme(palette.colorScheme, for: .navigationBar)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
     }

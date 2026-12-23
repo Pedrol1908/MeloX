@@ -161,7 +161,7 @@ struct PlaylistDetailView: View {
             )
         )
         .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(interfaceColorScheme, for: .navigationBar, .tabBar)
+        .toolbarColorScheme(interfaceColorScheme, for: .navigationBar)
         .toolbar {
             if downloadsEnabled,
                downloadCoordinator.isSelecting {

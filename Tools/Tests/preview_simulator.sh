@@ -20,7 +20,7 @@ Path("MeloX/App/ListeningPreviewProbe.swift").write_text(Path("Tools/Tests/Liste
 replace("MeloX/App/DesignPreviewSupport.swift", "LyricLine(time: Double(index * 12), duration: 12, text: text)", """
                 let translations = ["Let the music stay with you", "Through the afternoon", "Hold on to the melody",
                                     "Between each breath", "Hear your own voice", "Let today slow down"]
-                let start = Double(index * 12)
+                let start = max(0, Double(index * 12) - 3.5)
                 let syllables = text.enumerated().map { offset, character in
                     LyricSyllable(text: String(character), startTime: start + Double(offset),
                                   endTime: start + Double(offset + 1))
@@ -53,7 +53,9 @@ extension LibraryStore {
         favoritePlaylists = MeloXDesignPreview.explorePlaylists
         favoritePlaylists[0].libraryAddedAt = 1_700_000_003_000
         favoriteAlbums = favoritePlaylists.prefix(10).map { item in
-            var album = Album(id: item.id, name: item.name, picURL: item.coverURLString)
+            let index = (item.id - 902_000) % MeloXDesignPreview.songs.count
+            var album = Album(id: item.id, name: MeloXDesignPreview.songs[index].name,
+                              picURL: MeloXDesignPreview.covers[(index + 2) % 3])
             album.libraryAddedAt = Double(1_700_000_000 + item.id)
             return album
         }
@@ -75,6 +77,28 @@ replace(cloud, "    func refresh(force: Bool = false) async {", """
             maxSize = 1_000_000_000
             return
         }""")
+# Exercise the actual pin editor, restored selection and lower library grid.
+replace("MeloX/Features/Library/LibraryShelf.swift", "        .sheet(isPresented: $editing,", """
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("MeloXPreviewPins"))) { note in
+            switch note.object as? String {
+            case "edit": editing = true
+            case "close": editing = false
+            default: break
+            }
+        }
+        .sheet(isPresented: $editing,""")
+replace("MeloX/Features/Library/LibraryOverview.swift", "        ScrollView {", """
+        ScrollViewReader { scroll in
+        ScrollView {""")
+replace("MeloX/Features/Library/LibraryOverview.swift", "        .navigationTitle(", """
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("MeloXPreviewRecent"))) { _ in
+            scroll.scrollTo("recent", anchor: .top)
+        }
+        }
+        .navigationTitle(""")
+replace("MeloX/Features/Library/LibraryShelf.swift", "                    .padding(.top, 22)", """
+                    .id("recent")
+                    .padding(.top, 22)""")
 # Switch the actual tab selection and push the real favorites route on top of
 # the playlists page. These hooks only exist in this disposable simulator app.
 replace("MeloX/App/ContentView.swift", "            .onChange(of: selectedTab) { _, tab in", """
@@ -232,7 +256,7 @@ launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/melox
 echo "$launch"
 pid=$(echo "$launch"|awk '{print $2}')
 for i in {1..480}; do
-    for name in library favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud artwork scrub queue playlist suggestions results; do
+    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud artwork scrub queue playlist suggestions results; do
         if [[ ! -e "$docs/$name.done" ]] && grep -qs "^Capture $name$" "$docs/report.txt"; then
             xcrun simctl io "$device" screenshot "build/probe/$name.png"
             if [[ "$name" == library || "$name" == favorites || "$name" == suggestions ]]; then
@@ -283,12 +307,32 @@ for x in stride(from: 0, to: image.pixelsWide, by: 12) {
 }
 print("Custom cover pixels", red, white, total)
 precondition(total > 0 && red * 4 > total && white * 25 > total, "Custom cover did not render")
+// Sample the selected tab itself. Colored album artwork elsewhere is irrelevant.
+for (file, center) in [("favorites", 0.32), ("favorites-collage", 0.32),
+                       ("favorites-nested", 0.50), ("library", 0.50), ("cloud", 0.68)] {
+    let data = try Data(contentsOf: URL(fileURLWithPath: "build/probe/\(file).png"))
+    let shot = NSBitmapImageRep(data: data)!.cgImage!
+    let w = Double(shot.width), h = Double(shot.height)
+    let target = CGRect(x: w * (center - 0.055), y: h * 0.908, width: w * 0.11, height: h * 0.065)
+    let crop = NSBitmapImageRep(cgImage: shot.cropping(to: target)!)
+    var accent = 0
+    for x in stride(from: 0, to: crop.pixelsWide, by: 3) {
+        for y in stride(from: 0, to: crop.pixelsHigh, by: 3) {
+            guard let c = crop.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+            if c.redComponent > 0.80 && c.greenComponent < 0.52 && c.blueComponent < 0.61 {
+                accent += 1
+            }
+        }
+    }
+    print("Red tab samples", file, accent)
+    precondition(accent > 35, "Expected red selected tab in \(file)")
+}
 SWIFT
 python3 - <<'PY'
 from pathlib import Path
 import os, re
 r = Path("build/probe/report.txt").read_text()
-screens = ("library", "library-light", "favorites-light", "playlists", "albums",
+screens = ("library", "library-light", "pins", "recent", "favorites-light", "playlists", "albums",
            "favorites-gradient", "favorites-collage", "favorites-photo", "cover-settings", "search-tab",
            "favorites-many", "favorites-nested", "cloud", "artwork", "queue", "scrub")
 assert "Default, customized and reset navigation checked" in r
