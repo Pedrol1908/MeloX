@@ -46,6 +46,7 @@ struct ListeningPreviewProbe: View {
 
     private func run() async {
         settings.lyricsStyle = .appleMusic
+        settings.lyricsTranslationEnabled = true
         settings.appleMusicLyricsInterfaceAutoHideDelay = 15
         settings.automaticallyCachesFrequentlyPlayedSongs = true
         settings.automaticCachePlaybackThreshold = 3
@@ -107,14 +108,21 @@ struct ListeningPreviewProbe: View {
     }
 
     private func checkLibrary() async {
-        settings.setTab(.explore, visible: false, in: .tabBar)
-        settings.setTab(.librarySongs, visible: true, in: .tabBar)
-        settings.navigationLayout.reorder([.home, .librarySongs, .library, .libraryCloud], in: .tabBar)
-        settings.setTab(.librarySongs, visible: false, in: .library)
+        let expectedTabs: [AppTab] = [.home, .librarySongs, .library, .libraryCloud, .search]
+        precondition(settings.visibleTabs == expectedTabs)
+        let scratch = UserDefaults(suiteName: UUID().uuidString)!
+        let layout = NavigationTabLayout(defaults: scratch)
+        layout.setTab(.librarySongs, visible: false, in: .tabBar)
+        layout.setTab(.explore, visible: true, in: .tabBar)
+        let restored = NavigationTabLayout(defaults: scratch)
+        precondition(restored[.tabBar].visibleItems.contains(.explore))
+        precondition(!restored[.tabBar].visibleItems.contains(.librarySongs))
+        restored.reset()
+        precondition(restored[.tabBar].visibleItems + [.search] == expectedTabs)
+        log("Default, customized and reset navigation checked")
         settings.opensLibraryOverview = true
         settings.restoresLastLibraryPage = false
         library.installPreviewLibrary()
-        precondition(settings.visibleTabs == [.home, .librarySongs, .library, .libraryCloud, .search])
         precondition(UIImage(named: "LibraryTab") != nil)
         screen = 5
         await capture("library")

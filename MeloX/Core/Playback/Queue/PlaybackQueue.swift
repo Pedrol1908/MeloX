@@ -207,6 +207,15 @@ struct PlaybackQueue {
         shuffledOrder.append(contentsOf: firstNewIndex..<songs.count)
     }
 
+    /// Append after the existing manual requests, before resuming the original source.
+    mutating func enqueueManual(_ song: Song) {
+        let pending = upcomingIndices(wraps: false).prefix { origins[$0] == .manual }.count
+        insertNext(song)
+        if pending > 0 {
+            moveUpcomingSongs(fromOffsets: IndexSet(integer: 0), toOffset: pending + 1, wraps: false)
+        }
+    }
+
     mutating func insertNext(_ song: Song) {
         guard !songs.isEmpty else {
             append(song)

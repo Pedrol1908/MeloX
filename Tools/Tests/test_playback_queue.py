@@ -199,6 +199,14 @@ struct Playlist {let id=7; let trackIDs=(1...1900).map(Track.init); let tracks=(
             queue.insertNext(Song(id: 7))
             queue.append(Song(id: 8))
             queue.append(contentsOf: [Song(id: 11)], origin: .automatic)
+            var requests = queue
+            requests.enqueueManual(Song(id: 27))
+            requests.enqueueManual(Song(id: 28))
+            requests.insertNext(Song(id: 26))
+            let manualIDs = requests.upcomingIndices(wraps: false).prefix(4).map { requests.songs[$0].id }
+            precondition(manualIDs == [26, 7, 27, 28])
+            requests.clearManualUpcoming()
+            precondition(requests.songs.map { $0.id } == [7, 9, 10, 11])
             let expected: [QueueOrigin] = [.manual, .collection, .collection, .manual, .automatic]
             precondition(queue.upcomingIndices(wraps: false).map { queue.origins[$0] } == expected)
             queue.moveUpcomingSongs(fromOffsets: IndexSet(integer: 3), toOffset: 1, wraps: false)

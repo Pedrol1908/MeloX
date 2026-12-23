@@ -920,7 +920,8 @@ final class PlayerStore {
 
     func addToPlaybackQueue(_ song: Song) {
         cancelAutoMixPreparation()
-        playbackQueue.append(song)
+        playbackQueue.enqueueManual(song)
+        nowPlayingSession.updateQueue(index: currentIndex, count: queue.count)
         onListenTogetherQueueEdit?()
         persistSnapshot()
         prepareAutoMixIfNeeded()
@@ -934,6 +935,7 @@ final class PlayerStore {
 
         cancelAutoMixPreparation()
         playbackQueue.insertNext(song)
+        nowPlayingSession.updateQueue(index: currentIndex, count: queue.count)
         onListenTogetherQueueEdit?()
         persistSnapshot()
         prepareAutoMixIfNeeded()

@@ -29,7 +29,7 @@ struct HomeView: View {
             }
         }
         .navigationTitle("ui.navigation.home")
-        .navigationBarTitleDisplayMode(.large)
+        .toolbarTitleDisplayMode(.inlineLarge)
         .onChange(of: availableSections) { _, sections in
             if let selectedSection, !sections.contains(selectedSection) { self.selectedSection = nil }
         }

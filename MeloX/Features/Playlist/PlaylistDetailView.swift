@@ -82,7 +82,7 @@ struct PlaylistDetailView: View {
                 loadedTrackOffset: loadedTrackOffset,
                 isLoadingMoreTracks: isLoadingMoreTracks,
                 loadMoreTracksError: loadMoreTracksError,
-                isPreparingPlayback: isPreparingPlayback,
+                isPreparingPlayback: isPreparingPlayback && !player.isLoading,
                 downloadCoordinator:
                     downloadsEnabled
                         ? downloadCoordinator
@@ -649,10 +649,7 @@ struct PlaylistDetailView: View {
     }
 
     private func playAll(shuffled: Bool, startingAt song: Song? = nil) async {
-        guard let currentPlaylist = playlist,
-              song != nil || !isPreparingPlayback else {
-            return
-        }
+        guard let currentPlaylist = playlist else { return }
 
         let request = UUID()
         playbackRequest = request

@@ -17,6 +17,16 @@ def replace(file, before, after):
 
 replace("MeloX/App/MeloXApp.swift", "ContentView(initialTab: settings.launchTab)", "ListeningPreviewProbe()")
 Path("MeloX/App/ListeningPreviewProbe.swift").write_text(Path("Tools/Tests/ListeningPreviewProbe.swift").read_text())
+replace("MeloX/App/DesignPreviewSupport.swift", "LyricLine(time: Double(index * 12), duration: 12, text: text)", """
+                let translations = ["Let the music stay with you", "Through the afternoon", "Hold on to the melody",
+                                    "Between each breath", "Hear your own voice", "Let today slow down"]
+                let start = Double(index * 12)
+                let syllables = text.enumerated().map { offset, character in
+                    LyricSyllable(text: String(character), startTime: start + Double(offset),
+                                  endTime: start + Double(offset + 1))
+                }
+                return LyricLine(time: start, duration: 12, text: text, syllables: syllables,
+                                 translation: translations[index])""")
 # Exercise the actual tab bar and library navigation without a user account.
 library = Path("MeloX/Core/Library/LibraryStore.swift")
 replace(library, "        !settings.cookie.trimmingCharacters",
@@ -206,7 +216,7 @@ echo "Using iPhone 17 simulator $device, SDK $sdk"
 # Exercise optimized async cleanup while retaining the debug-only fixtures.
 swift_optimization=-Onone
 if [[ "${MELOX_LIBRARY_PREVIEW_ONLY:-false}" == true ]]; then swift_optimization=-O; fi
-xcodebuild -project MeloX.xcodeproj -scheme MeloX -configuration Debug SWIFT_OPTIMIZATION_LEVEL="$swift_optimization" -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/Sim ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build >build/simulator.log 2>&1 || { grep -E 'error:|failed|FAILED' build/simulator.log | tail -45; exit 1; }
+xcodebuild -project MeloX.xcodeproj -scheme MeloX -configuration Debug SWIFT_OPTIMIZATION_LEVEL="$swift_optimization" SWIFT_COMPILATION_MODE=wholemodule -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/Sim ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build >build/simulator.log 2>&1 || { grep -E 'error:|failed|FAILED' build/simulator.log | tail -45; exit 1; }
 xcrun simctl boot "$device"
 xcrun simctl bootstatus "$device" -b
 xcrun simctl ui "$device" appearance dark
@@ -281,6 +291,7 @@ r = Path("build/probe/report.txt").read_text()
 screens = ("library", "library-light", "favorites-light", "playlists", "albums",
            "favorites-gradient", "favorites-collage", "favorites-photo", "cover-settings", "search-tab",
            "favorites-many", "favorites-nested", "cloud", "artwork", "queue", "scrub")
+assert "Default, customized and reset navigation checked" in r
 assert "Favorites navigation OK" in r
 # An artwork-derived palette may override the system appearance in both captures.
 assert Path("build/probe/favorites.png").stat().st_size > 10000

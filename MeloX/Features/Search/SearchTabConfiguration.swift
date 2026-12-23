@@ -41,14 +41,13 @@ final class SearchTabState {
 }
 
 struct SearchTabConfiguration: ViewModifier {
-    @Environment(\.musicUsesSidebar) private var usesTabletNavigation
     @Environment(AppSettings.self) private var settings
     @Bindable var search: SearchTabState
     @FocusState private var fieldFocused: Bool
 
     func body(content: Content) -> some View {
         content
-            .searchable(text: $search.query, isPresented: $search.isPresented, placement: usesTabletNavigation ? .navigationBarDrawer(displayMode: .always) : .automatic, prompt: "ui.search.prompt")
+            .searchable(text: $search.query, isPresented: $search.isPresented, placement: .navigationBarDrawer(displayMode: .always), prompt: "ui.search.prompt")
             .searchFocused($fieldFocused)
             .searchSuggestions {
                 if search.suggestionKeyword != nil, settings.searchSuggestionsEnabled {

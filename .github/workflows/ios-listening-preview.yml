@@ -86,6 +86,8 @@ jobs:
       - name: Check first suggestion, stale responses and song ordering
         run: python3 Tools/Tests/test_ios_search.py
 
+      - name: Check iPhone lyric timing and scrolling
+        run: python3 Tools/Tests/test_lyrics_smoothness_and_cascade.py LyricsSmoothnessAndCascadeTests.test_ios_clock_refresh_and_planner
       - name: Build unsigned device packages
         env:
           RELEASE_NOTES_CURRENT_REF: ${{ github.sha }}

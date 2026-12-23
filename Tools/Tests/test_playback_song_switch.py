@@ -54,6 +54,9 @@ struct Downloads {
     var onOutgoingClock: (() -> Void)?
     var loadedPosition: Double?
     var loadedAutoplay: Bool?
+    var hasCurrentItem: Bool { loadedAutoplay != nil }
+    func play() {}
+    func pause() {}
     func unload() {
         // The real engine pauses the outgoing deck before clearing it. A
         // playing -> paused transition publishes its final playback sample.
@@ -72,7 +75,8 @@ struct Downloads {
     var playbackQueue = Queue()
     var loadGeneration = 0
     var playbackRecoveryAttempts = 0
-    enum TransportCommand { case goTo }
+    enum TransportCommand { case goTo, play, pause }
+    func retry() async { fatalError("Retried instead of setting intent") }
     var onListenTogetherTransport: ((TransportCommand, Int?) -> Void)?
     var onListenTogetherQueueEdit: (() -> Void)?
     var currentSong: Song?
@@ -166,6 +170,17 @@ struct Downloads {
             }
         }
 #if IOS_LISTEN_TOGETHER
+        for taps in [1, 2] {
+            let store = Store()
+            store.api.beforeResolution = {
+                precondition(store.showsPauseButton)
+                for _ in 0..<taps { store.togglePlayback() }
+                precondition(store.showsPauseButton == (taps == 2))
+            }
+            await store.run(startAt: 0, autoplay: true)
+            precondition(store.engine.loadedAutoplay == (taps == 2))
+        }
+        print("PASS: pause and resume during source resolution")
         let reportsCorrectly = await Store().runTransportCheck()
         if !reportsCorrectly { failures += 1 }
 #endif
@@ -189,6 +204,8 @@ class SongSwitchTests(unittest.TestCase):
                     "private func clampedPlaybackPosition(",
                     "private func reanchorPlaybackTimeline(",
                 )
+                if app == "MeloX":
+                    signatures += ("var showsPauseButton:", "func togglePlayback()", "private func setLocalPlaybackIntent(")
                 methods = "\n".join(method(source, sig) for sig in signatures)
                 swift = Path(directory) / "main.swift"
                 swift.write_text(

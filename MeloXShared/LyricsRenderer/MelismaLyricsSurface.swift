@@ -101,6 +101,10 @@ struct MelismaLyricsSurface {
         config.lineWrapping = .automatic
         config.tapHighlight = true
         config.fontSize = settings.effectiveAppleMusicLyricsPrimaryFontSize
+        if profile != nil {
+            config.wordFadeWidth = 0.36
+            config.motion.highlightAnticipation = reduceMotion ? 0 : 0.075
+        }
         // Match Apple Music's ~15pt interlude dots (rendered diameter is
         // `fontSize * 0.3 * interludeDotScale * 0.7`) and promote mid-song
         // interludes into the top focus slot.
@@ -135,8 +139,13 @@ struct MelismaLyricsSurface {
         config.glow = settings.lyricsGlowEnabled && !reduceMotion
         // Preserve user-selected sizes and opacity in custom mode. In the
         // preset, keep the translation subordinate to the sung line.
+        #if os(iOS)
+        config.translationFontSize = profile == nil ? config.fontSize * settings.lyricsTranslationFontScale : 16
+        let translationOpacity = profile == nil ? settings.lyricsTranslationOpacity : 0.68
+        #else
         config.translationFontSize = config.fontSize * (profile == nil ? settings.lyricsTranslationFontScale : 0.60)
         let translationOpacity = profile == nil ? settings.lyricsTranslationOpacity : 0.42
+        #endif
         config.palette.mainActive = ink(1)
         config.palette.mainInactive = ink(0.34)
         config.palette.lineTimingInactive = config.palette.mainInactive

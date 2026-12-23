@@ -313,7 +313,7 @@ struct LibrarySongsView: View {
             })
         } actions: {
             MusicCollectionActionBar(
-                isPreparingPlayback: isPreparingPlayback,
+                isPreparingPlayback: isPreparingPlayback && !player.isLoading,
                 isEmpty: false,
                 play: { playDisplayedSongs(shuffled: $0) }
             ) {
@@ -473,7 +473,6 @@ struct LibrarySongsView: View {
     }
 
     private func playDisplayedSongs(startingAt song: Song? = nil, shuffled: Bool = false) {
-        guard song != nil || !isPreparingPlayback else { return }
         let request = UUID()
         playbackRequest = request
         playbackErrorMessage = nil

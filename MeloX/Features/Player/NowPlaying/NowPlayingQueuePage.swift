@@ -53,12 +53,12 @@ struct NowPlayingQueuePage: View {
                 Section {
                     let groups = queueGroups
                     let firstManual = groups.first { $0.origin == .manual }?.id
-                    if firstManual == nil {
-                        queueTitle(.manual, canClear: false)
+                    if groups.first?.origin != .manual {
+                        queueTitle(.manual, canClear: firstManual != nil)
                         addButton
                     }
                     ForEach(groups) { group in
-                        queueTitle(group.origin, canClear: group.id == firstManual)
+                        queueTitle(group.origin, canClear: group.offset == 0 && group.origin == .manual)
                         ForEach(group.entries) { entry in
                             NowPlayingQueueRow(entry: entry)
                         }
@@ -66,7 +66,7 @@ struct NowPlayingQueuePage: View {
                             moveQueueItems(from: IndexSet(source.map { $0 + group.offset }),
                                            to: destination + group.offset)
                         }
-                        if group.id == firstManual { addButton }
+                        if group.offset == 0 && group.origin == .manual { addButton }
                     }
                     if player.isPrivateRoaming {
                         if let roamingError {
@@ -461,7 +461,7 @@ private struct QueueSongPicker: View {
             List(choices) { song in
                 Button {
                     dismiss()
-                    Task { await player.playNext(song) }
+                    player.addToPlaybackQueue(song)
                 } label: {
                     HStack(spacing: 12) {
                         ArtworkImage(url: song.album?.artworkURL(dimension: 160), cornerRadius: 5)

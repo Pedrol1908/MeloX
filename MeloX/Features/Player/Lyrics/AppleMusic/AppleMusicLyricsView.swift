@@ -281,7 +281,7 @@ struct AppleMusicLyricsView: View {
                 ofSize: UIFont.preferredFont(
                     forTextStyle: .callout
                 ).pointSize,
-                weight: .bold
+                weight: .medium
             )
             let romanizationFontSize =
                 supplementalTextProfile == nil
@@ -305,9 +305,7 @@ struct AppleMusicLyricsView: View {
                             * settings.lyricsTranslationFontScale
                             * 1.2
                     )
-                    : showsRomanizations
-                        ? calloutFont.lineHeight
-                        : title3Font.lineHeight
+                    : calloutFont.lineHeight
                 : 0
             let annotationHeight =
                 romanizationHeight
