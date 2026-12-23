@@ -34,8 +34,9 @@ struct SearchView: View {
             }
         }
         .navigationTitle("ui.navigation.search")
+        .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Picker("ui.sources.title", selection: $search.sourceID) {
                         Text("ui.common.netease_cloud_music").tag("")

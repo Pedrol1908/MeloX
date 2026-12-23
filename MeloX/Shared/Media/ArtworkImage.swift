@@ -6,6 +6,7 @@ struct ArtworkImage: View {
     let url: URL?
     var cornerRadius: CGFloat = 10
     var aspectRatio: CGFloat = 1
+    var showsProgress = true
 
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
 
@@ -58,7 +59,7 @@ struct ArtworkImage: View {
         } else {
             ZStack {
                 Color.secondary.opacity(0.12)
-                ProgressView()
+                if showsProgress { ProgressView() }
             }
         }
     }

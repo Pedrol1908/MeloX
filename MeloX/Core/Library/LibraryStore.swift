@@ -130,7 +130,9 @@ final class LibraryStore {
         try await api.setAlbumSubscribed(id: album.id, isSubscribed: isSubscribed)
         favoriteAlbums.removeAll { $0.id == album.id }
         if isSubscribed {
-            favoriteAlbums.insert(album, at: 0)
+            var added = album
+            added.libraryAddedAt = Date.now.timeIntervalSince1970 * 1_000
+            favoriteAlbums.insert(added, at: 0)
         }
         await persistContent()
     }
@@ -216,7 +218,14 @@ final class LibraryStore {
                 // “我喜欢的音乐”在返回列表首位。单独展示，避免参与普通歌单的排序和删除。
                 likedPlaylistID = loadedPlaylists.first?.id
                 likedPlaylistArtworkURL = loadedPlaylists.first?.artworkURL
-                favoritePlaylists = Array(loadedPlaylists.dropFirst())
+                let stored = Dictionary(favoritePlaylists.compactMap { playlist in
+                    playlist.libraryAddedAt.map { (playlist.id, $0) }
+                }, uniquingKeysWith: max)
+                favoritePlaylists = loadedPlaylists.dropFirst().map { playlist in
+                    var item = playlist
+                    if (item.libraryAddedAt ?? 0) <= 0 { item.libraryAddedAt = stored[item.id] }
+                    return item
+                }
             } catch is CancellationError {
                 return
             } catch {
@@ -226,7 +235,14 @@ final class LibraryStore {
             do {
                 let albums = try await api.subscribedAlbums()
                 guard isCurrentRefresh(cookie) else { return }
-                favoriteAlbums = albums
+                let stored = Dictionary(favoriteAlbums.compactMap { album in
+                    album.libraryAddedAt.map { (album.id, $0) }
+                }, uniquingKeysWith: max)
+                favoriteAlbums = albums.map { album in
+                    var item = album
+                    if (item.libraryAddedAt ?? 0) <= 0 { item.libraryAddedAt = stored[item.id] }
+                    return item
+                }
             } catch is CancellationError {
                 return
             } catch {
@@ -579,6 +595,7 @@ final class LibraryStore {
         } else {
             var summary = playlist
             summary.tracks = []
+            summary.libraryAddedAt = Date.now.timeIntervalSince1970 * 1_000
             favoritePlaylists.insert(summary, at: 0)
         }
 
@@ -678,12 +695,13 @@ final class LibraryStore {
     func createPlaylist(name: String, isPrivate: Bool) async throws {
         guard isLoggedIn, let profile else { throw APIError.notLoggedIn }
         let created = try await api.createPlaylist(name: name, isPrivate: isPrivate)
-        let summary = Playlist(
+        var summary = Playlist(
             id: created.id,
             name: created.name,
             coverURLString: created.coverURLString,
             creator: UserSummary(userID: profile.id, nickname: profile.nickname)
         )
+        summary.createdAt = Date.now.timeIntervalSince1970 * 1_000
         favoritePlaylists.insert(summary, at: 0)
         await persistContent()
     }

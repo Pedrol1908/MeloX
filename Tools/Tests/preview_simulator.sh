@@ -39,13 +39,32 @@ extension LibraryStore {
         favoriteSongIDSet = Set(favoriteSongIDs)
         favoriteSongTotalCount = favoriteSongs.count
         favoriteSongsNextOffset = favoriteSongs.count
+        favoriteArtists = [Artist(id: 900_000, name: "MeloX", picURL: MeloXDesignPreview.covers[1])]
         favoritePlaylists = MeloXDesignPreview.explorePlaylists
+        favoritePlaylists[0].libraryAddedAt = 1_700_000_003_000
         favoriteAlbums = favoritePlaylists.prefix(10).map { item in
-            Album(id: item.id, name: item.name, picURL: item.coverURLString)
+            var album = Album(id: item.id, name: item.name, picURL: item.coverURLString)
+            album.libraryAddedAt = Double(1_700_000_000 + item.id)
+            return album
         }
     }
 }
 """)
+cloud = Path("MeloX/Core/Cloud/CloudMusicStore.swift")
+replace(cloud, "    func refresh(force: Bool = false) async {", """
+    func refresh(force: Bool = false) async {
+        if MeloXDesignPreview.isEnabled {
+            items = MeloXDesignPreview.songs.enumerated().map { index, song in
+                let data = try! JSONEncoder().encode(song)
+                let row: [String: Any] = ["simpleSong": try! JSONSerialization.jsonObject(with: data),
+                                          "fileSize": (index + 1) * 12_000_000]
+                return try! JSONDecoder().decode(CloudSong.self, from: JSONSerialization.data(withJSONObject: row))
+            }
+            totalCount = items.count
+            usedSize = 252_000_000
+            maxSize = 1_000_000_000
+            return
+        }""")
 # Switch the actual tab selection and push the real favorites route on top of
 # the playlists page. These hooks only exist in this disposable simulator app.
 replace("MeloX/App/ContentView.swift", "            .onChange(of: selectedTab) { _, tab in", """
@@ -54,7 +73,7 @@ replace("MeloX/App/ContentView.swift", "            .onChange(of: selectedTab) {
                 case "favorites": selectedTab = .librarySongs
                 case "library": selectedTab = .library
                 case "playlists": navigationPaths[.library, default: NavigationPath()].append(LibraryPage.playlists)
-                case "push": navigationPaths[.library, default: NavigationPath()].append(LibraryPage.songs)
+                case "push": navigationPaths[.library, default: NavigationPath()].append(FavoritePlaylistRoute())
                 case "pop": navigationPaths[.library] = NavigationPath()
                 default: break
                 }
@@ -101,6 +120,13 @@ for call, event in [
     body = body.replace(call, 'ListeningPreviewProbe.marks.append(("' + event + '", Date()))\n        ' + call)
 session.write_text(s[:a] + body + s[b:] + """
 extension PlayerStore {
+    func installPreviewQueue() {
+        let songs = MeloXDesignPreview.songs
+        playbackQueue.replace(with: [songs[0], songs[1]], startingAt: 0)
+        playbackQueue.insertNext(songs[2])
+        playbackQueue.append(contentsOf: Array(songs.suffix(3)), origin: .automatic)
+    }
+
     var isPlayingLocalFile: Bool { isUsingDownloadedSource && currentPlaybackSource?.url.isFileURL == true }
 }
 """)
@@ -195,8 +221,8 @@ export SIMCTL_CHILD_MELOX_LIBRARY_PREVIEW_ONLY="${MELOX_LIBRARY_PREVIEW_ONLY:-fa
 launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/meloxout --stderr=/tmp/meloxerr "$device" "$bundle" -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN)
 echo "$launch"
 pid=$(echo "$launch"|awk '{print $2}')
-for i in {1..240}; do
-    for name in library favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab scrub queue playlist suggestions results; do
+for i in {1..480}; do
+    for name in library favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud artwork scrub queue playlist suggestions results; do
         if [[ ! -e "$docs/$name.done" ]] && grep -qs "^Capture $name$" "$docs/report.txt"; then
             xcrun simctl io "$device" screenshot "build/probe/$name.png"
             if [[ "$name" == library || "$name" == favorites || "$name" == suggestions ]]; then
@@ -254,7 +280,7 @@ import os, re
 r = Path("build/probe/report.txt").read_text()
 screens = ("library", "library-light", "favorites-light", "playlists", "albums",
            "favorites-gradient", "favorites-collage", "favorites-photo", "cover-settings", "search-tab",
-           "favorites-many", "favorites-nested")
+           "favorites-many", "favorites-nested", "cloud", "artwork", "queue", "scrub")
 assert "Favorites navigation OK" in r
 # An artwork-derived palette may override the system appearance in both captures.
 assert Path("build/probe/favorites.png").stat().st_size > 10000

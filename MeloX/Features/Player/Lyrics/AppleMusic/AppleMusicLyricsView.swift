@@ -3346,8 +3346,9 @@ struct AppleMusicLyricsView: View {
             ? motionProfile.increasedContrastDeselectedTextOpacity
             : motionProfile.deselectedTextOpacity
         let progress = Double(min(max(focusProgress, 0), 1))
-        return deselectedOpacity
-            + (selectedOpacity - deselectedOpacity) * progress
+        let eased = progress * progress * (3 - 2 * progress)
+        let inactive = usesIncreasedContrast ? deselectedOpacity : min(0.48, deselectedOpacity)
+        return inactive + (selectedOpacity - inactive) * eased
     }
 
     nonisolated static func lyricBottomRevealOpacity(

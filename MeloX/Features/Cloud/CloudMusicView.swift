@@ -9,6 +9,7 @@ struct CloudMusicView: View {
     @Environment(AppSettings.self) private var settings
 
     @State private var showsFileImporter = false
+    @State private var managingSpace = false
     @State private var pendingDeletion: CloudSong?
     @State private var searchReloadToken = 0
     @State private var searchPreparationID: UUID?
@@ -103,8 +104,47 @@ struct CloudMusicView: View {
         }
     }
 
+    private var storageSummary: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let quota = cloud.quotaDescription {
+                Text(quota).font(.subheadline.weight(.medium))
+                ProgressView(value: min(1, max(0, Double(cloud.usedSize) / Double(cloud.maxSize))))
+                    .tint(.red)
+                    .accessibilityLabel(Text(quota))
+            }
+            HStack {
+                Text(L10n.format("ui.cloud.total_song_count", cloud.totalCount))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button(LocalizedStringKey(managingSpace ? "ui.common.done" : "ui.cloud.manage")) {
+                    managingSpace.toggle()
+                }
+                .buttonStyle(.borderless)
+                .disabled(cloud.items.isEmpty)
+            }.font(.subheadline)
+            if managingSpace {
+                Text("ui.cloud.manage.hint").font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 5)
+    }
+
+    private func playButton(shuffled: Bool) -> some View {
+        Button {
+            Task { await player.playAll(displayedSongs, shuffled: shuffled) }
+        } label: {
+            Label(LocalizedStringKey(shuffled ? "ui.player.shuffle" : "ui.common.play"),
+                  systemImage: shuffled ? "shuffle" : "play.fill")
+                .font(.body.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(.quaternary, in: .rect(cornerRadius: 12))
+        }
+        .buttonStyle(.borderless)
+    }
+
     private var cloudList: some View {
-        List {
+        let rows = displayedItems
+        return List {
             if cloud.isUploading {
                 HStack(spacing: 12) {
                     ProgressView()
@@ -113,30 +153,17 @@ struct CloudMusicView: View {
                 }
             }
 
-            if !displayedItems.isEmpty {
-                Section {
-                    Button {
-                        Task { await player.playAll(displayedSongs) }
-                    } label: {
-                        Label(
-                            isSearching
-                                ? L10n.string("ui.common.play_search_results")
-                                : L10n.string("ui.common.play_all"),
-                            systemImage: "play.fill"
-                        )
-                    }
-                } header: {
-                    if isSearching {
-                        Text(L10n.format("ui.common.search_result_count", displayedItems.count))
-                    } else if let quota = cloud.quotaDescription {
-                        Text(quota)
-                    } else {
-                        Text(L10n.format("ui.cloud.total_song_count", cloud.totalCount))
-                    }
-                }
+            if !isSearching {
+                storageSummary.listRowSeparator(.hidden)
+            }
+            if !rows.isEmpty {
+                HStack(spacing: 12) {
+                    playButton(shuffled: false)
+                    playButton(shuffled: true)
+                }.listRowSeparator(.hidden)
             }
 
-            ForEach(displayedItems) { item in
+            ForEach(rows) { item in
                 Button {
                     Task {
                         await player.play(
@@ -145,7 +172,8 @@ struct CloudMusicView: View {
                         )
                     }
                 } label: {
-                    TrackRowView(song: item.simpleSong, showsArtwork: true)
+                    TrackRowView(song: item.simpleSong, showsArtwork: true,
+                                 secondaryMetadata: managingSpace ? item.artist + " · " + L10n.byteCount(item.fileSize) : nil)
                 }
                 .buttonStyle(.plain)
                 .disabled(cloud.isDeleting(item))
@@ -164,6 +192,9 @@ struct CloudMusicView: View {
             paginationFooter
         }
         .listStyle(.plain)
+        .libraryLoad(id: managingSpace ? true : nil) { _ in
+            await cloud.loadRemaining()
+        }
         .refreshable {
             await cloud.refresh(force: true)
             if isSearching {
@@ -171,7 +202,7 @@ struct CloudMusicView: View {
             }
         }
         .overlay {
-            if displayedItems.isEmpty,
+            if rows.isEmpty,
                !cloud.isUploading,
                !isPreparingSearchResults,
                !hasSearchLoadFailure {
@@ -217,7 +248,8 @@ struct CloudMusicView: View {
     }
 
     private var displayedItems: [CloudSong] {
-        filterCloudSongs(cloud.items, query: normalizedSearchQuery)
+        let items = filterCloudSongs(cloud.items, query: normalizedSearchQuery)
+        return managingSpace ? items.sorted { $0.fileSize > $1.fileSize } : items
     }
 
     private var displayedSongs: [Song] {

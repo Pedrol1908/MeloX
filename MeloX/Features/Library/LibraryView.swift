@@ -78,8 +78,7 @@ struct LibraryView: View {
         .librarySearchable(
             text: $searchQuery,
             prompt: searchPrompt,
-            isEnabled: canSearchCurrentPage,
-            hidesUntilPulled: showsFavoritesHeader
+            isEnabled: canSearchCurrentPage && !showsFavoritesHeader
         )
         .onAppear {
             guard !hasAppliedInitialPage else { return }
@@ -160,7 +159,7 @@ struct LibraryView: View {
         default:
             switch section {
             case .songs:
-                LibrarySongsView(searchQuery: searchQuery)
+                LibrarySongsView(searchQuery: $searchQuery)
             case .playlists:
                 LibraryPlaylistsView(searchQuery: searchQuery)
             case .artists:
@@ -225,7 +224,7 @@ private extension View {
                 .toolbarBackground(.hidden, for: .navigationBar)
         } else if isPresented {
             navigationTitle(title)
-                .navigationBarTitleDisplayMode(.large)
+                .toolbarTitleDisplayMode(.inlineLarge)
         } else {
             self
         }
@@ -235,13 +234,12 @@ private extension View {
     func librarySearchable(
         text: Binding<String>,
         prompt: String,
-        isEnabled: Bool,
-        hidesUntilPulled: Bool
+        isEnabled: Bool
     ) -> some View {
         if isEnabled {
             searchable(
                 text: text,
-                placement: .navigationBarDrawer(displayMode: hidesUntilPulled ? .automatic : .always),
+                placement: .navigationBarDrawer(displayMode: .always),
                 prompt: Text(prompt)
             )
         } else {

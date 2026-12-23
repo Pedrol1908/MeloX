@@ -36,6 +36,8 @@ struct ListeningPreviewProbe: View {
                 NavigationStack { FavoritesCoverSettingsView() }
             case 10:
                 ContentView(initialTab: .search)
+            case 11: NowPlayingView(initialPage: .artwork)
+            case 12: ContentView(initialTab: .libraryCloud)
             default: Color.black
             }
         }
@@ -50,15 +52,21 @@ struct ListeningPreviewProbe: View {
         await player.restore()
         await lyrics.load(for: player.currentSong)
         await checkLibrary()
+        settings.shrinksPausedArtwork = false
+        screen = 11
+        await capture("artwork")
+        screen = 1
+        await capture("scrub")
+        log("Progress before release \(player.progress)")
+        player.installPreviewQueue()
+        screen = 2
+        await capture("queue")
+        player.clearManualUpcoming()
+        precondition(player.queue.count == 5 && player.queueOrigin(at: 2) == .automatic)
         if ProcessInfo.processInfo.environment["MELOX_LIBRARY_PREVIEW_ONLY"] == "true" {
             log("DONE")
             return
         }
-        screen = 1
-        await capture("scrub")
-        log("Progress before release \(player.progress)")
-        screen = 2
-        await capture("queue")
         screen = 3
         await capture("playlist")
 
@@ -122,6 +130,8 @@ struct ListeningPreviewProbe: View {
         await capture("albums")
         screen = 10
         await capture("search-tab")
+        screen = 12
+        await capture("cloud")
         screen = 0
     }
 

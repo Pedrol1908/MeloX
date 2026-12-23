@@ -23,7 +23,10 @@ enum LyricHighlightRevealProgress {
             timing: timing,
             duration: duration
         )
-        let regularProgress = smootherStep(rawProgress)
+        // Short syllables need a moving front even near the two timing boundaries.
+        let regularProgress = duration < 0.35
+            ? 0.65 * rawProgress + 0.35 * smootherStep(rawProgress)
+            : smootherStep(rawProgress)
         guard duration > Metrics.attackDuration + finishDuration else {
             return regularProgress
         }

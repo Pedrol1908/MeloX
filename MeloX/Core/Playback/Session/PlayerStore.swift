@@ -241,8 +241,10 @@ final class PlayerStore {
     @ObservationIgnored
     private var isUsingDownloadedSource = false
 
-    @ObservationIgnored
     private var currentLoadShouldAutoplay = false
+
+    /// Keep the transport interactive even before the engine has a playable item.
+    var showsPauseButton: Bool { isLoading ? currentLoadShouldAutoplay : isPlaying }
 
     /// Engine failures retried for this song before the unavailable alert.
     private var playbackRecoveryAttempts = 0
@@ -359,7 +361,8 @@ final class PlayerStore {
             songs: snapshot.queue,
             currentIndex: snapshot.currentIndex,
             isShuffled: snapshot.isShuffled,
-            shuffledOrder: snapshot.shuffledOrder
+            shuffledOrder: snapshot.shuffledOrder,
+            origins: snapshot.origins
         )
         currentSong = playbackQueue.currentSong
         duration = TimeInterval(currentSong?.durationMS ?? 0) / 1_000
@@ -764,10 +767,7 @@ final class PlayerStore {
     func togglePlayback() {
         guard currentSong != nil else { return }
         if isLoading || engine.hasCurrentItem {
-            let shouldPlay = isLoading
-                ? (!isListenTogetherSessionActive || !currentLoadShouldAutoplay)
-                : !isPlaying
-            setLocalPlaybackIntent(shouldPlay)
+            setLocalPlaybackIntent(!showsPauseButton)
         } else {
             Task { @MainActor [weak self] in
                 await self?.retry()
@@ -856,7 +856,9 @@ final class PlayerStore {
             by: 1,
             wraps: repeatMode == .all
         ), isAutoplayEnabled {
+            let generation = loadGeneration
             await appendAutoplayRecommendationsIfNeeded()
+            guard generation == loadGeneration else { return }
         }
         if recordingCurrentPlayback {
             recordCurrentPlayback()
@@ -898,6 +900,22 @@ final class PlayerStore {
         guard playbackQueue.select(index: index) else { return }
         hasRecordedCurrentStart = false
         await loadCurrentSong(autoplay: true, reportsToRoom: true)
+    }
+
+    func queueOrigin(at index: Int) -> QueueOrigin {
+        guard playbackQueue.origins.indices.contains(index) else { return .collection }
+        let origin = playbackQueue.origins[index]
+        if origin == .collection && (isPrivateRoaming || isHeartModeActive) { return .automatic }
+        return origin
+    }
+
+    func clearManualUpcoming() {
+        cancelAutoMixPreparation()
+        playbackQueue.clearManualUpcoming()
+        nowPlayingSession.updateQueue(index: currentIndex, count: queue.count)
+        onListenTogetherQueueEdit?()
+        persistSnapshot()
+        prepareAutoMixIfNeeded()
     }
 
     func addToPlaybackQueue(_ song: Song) {
@@ -2046,7 +2064,8 @@ final class PlayerStore {
                 privateRoamingEnabled: isPrivateRoaming,
                 autoplayEnabled: isAutoplayEnabled,
                 autoMixEnabled: isAutoMixEnabled,
-                queueModeIndicator: queueModeIndicator?.rawValue
+                queueModeIndicator: queueModeIndicator?.rawValue,
+                origins: playbackQueue.origins
             )
         )
     }
@@ -2100,6 +2119,8 @@ final class PlayerStore {
             return
         }
 
+        let generation = loadGeneration
+        let revision = playbackQueue.revision
         isLoadingAutoplayRecommendations = true
         defer { isLoadingAutoplayRecommendations = false }
 
@@ -2107,13 +2128,15 @@ final class PlayerStore {
             let recommendations = try await api.similarSongs(
                 id: currentSong.id
             )
-            guard isAutoplayEnabled else { return }
+            guard generation == loadGeneration, revision == playbackQueue.revision,
+                  isAutoplayEnabled, self.currentSong?.id == currentSong.id,
+                  !isPrivateRoaming, !isListenTogetherSessionActive else { return }
             let existingSongIDs = Set(queue.map(\.id))
             let newSongs = recommendations.filter {
                 !existingSongIDs.contains($0.id)
             }
             playbackQueue.append(
-                contentsOf: Array(newSongs.prefix(25))
+                contentsOf: Array(newSongs.prefix(25)), origin: .automatic
             )
             persistSnapshot()
         } catch is CancellationError {

@@ -54,8 +54,8 @@ final class FloatingLyricsPreferences {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         backgroundOpacity = defaults.object(forKey: Key.backgroundOpacity) as? Double ?? 1
-        showsPlayerButton = defaults.object(forKey: Key.showsPlayerButton) as? Bool ?? true
-        movesAirPlay = defaults.bool(forKey: Key.movesAirPlay)
+        showsPlayerButton = defaults.object(forKey: Key.showsPlayerButton) as? Bool ?? false
+        movesAirPlay = defaults.object(forKey: Key.movesAirPlay) as? Bool ?? true
         showsTranslation = defaults.object(
             forKey: Key.showsTranslation
         ) as? Bool ?? true
@@ -73,8 +73,8 @@ final class FloatingLyricsPreferences {
     }
 
     func reset() {
-        showsPlayerButton = true
-        movesAirPlay = false
+        showsPlayerButton = false
+        movesAirPlay = true
         showsTranslation = true
         showsNextLine = true
         backgroundOpacity = 1

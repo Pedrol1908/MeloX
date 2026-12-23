@@ -16,22 +16,16 @@ struct SearchDiscoveryView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 28) {
+                categoryGrid(Array(visibleCategories.prefix(8)))
                 recommendationSection
-
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("ui.search.browse_categories")
-                        .font(.title2.bold())
-
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(visibleCategories) { category in
-                            NavigationLink(value: category.route) {
-                                SearchCategoryCard(category: category)
-                            }
-                            .buttonStyle(.plain)
-                        }
+                if visibleCategories.count > 8 {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("ui.search.browse_categories")
+                            .font(.title2.bold())
+                            .padding(.horizontal, 20)
+                        categoryGrid(Array(visibleCategories.dropFirst(8)))
                     }
                 }
-                .padding(.horizontal)
             }
             .padding(.vertical, 8)
         }
@@ -44,8 +38,27 @@ struct SearchDiscoveryView: View {
         }
     }
 
+    private func categoryGrid(_ entries: [SearchMusicCategory]) -> some View {
+        LazyVGrid(columns: columns, spacing: 12) {
+            ForEach(entries) { category in
+                NavigationLink(value: category.route) {
+                    SearchCategoryCard(category: category, cover: cover(for: category))
+                }.buttonStyle(.plain)
+            }
+        }.padding(.horizontal, 20)
+    }
+
+    private func cover(for category: SearchMusicCategory) -> URL? {
+        guard !recommendations.isEmpty,
+              let index = visibleCategories.firstIndex(where: { $0.id == category.id }) else { return nil }
+        return makeArtworkURL(from: recommendations[index % recommendations.count].coverURLString, dimension: 420)
+    }
+
     private var visibleCategories: [SearchMusicCategory] {
-        SearchMusicCategory.all.filter { category in
+        let featured = ["华语", "流行", "民谣", "电子", "爵士", "轻音乐", "夜晚", "放松"]
+        let categories = SearchMusicCategory.all
+        let first = featured.compactMap { name in categories.first { $0.requestName == name } }
+        return (first + categories.filter { !featured.contains($0.requestName) }).filter { category in
             guard let feature = category.requiredContentFeature else {
                 return true
             }
@@ -116,6 +129,7 @@ struct SearchDiscoveryView: View {
 
 private struct SearchCategoryCard: View {
     let category: SearchMusicCategory
+    let cover: URL?
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -125,22 +139,37 @@ private struct SearchCategoryCard: View {
                 endPoint: .bottomTrailing
             )
 
-            Image(systemName: category.systemImage)
-                .font(.system(size: 60, weight: .bold))
-                .foregroundStyle(.white.opacity(0.22))
-                .rotationEffect(.degrees(-8))
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .padding(14)
+            if let cover {
+                GeometryReader { proxy in
+                    ArtworkImage(url: cover, cornerRadius: 0)
+                        .saturation(0)
+                        .frame(width: proxy.size.width * 0.78, height: proxy.size.width * 0.78)
+                        .position(x: proxy.size.width * 0.70, y: proxy.size.height * 0.52)
+                        .mask(LinearGradient(colors: [.clear, .white, .white],
+                                              startPoint: .leading, endPoint: .trailing))
+                }
+                .blendMode(.luminosity)
+                .opacity(0.72)
+                .accessibilityHidden(true)
+            } else {
+                Image(systemName: category.systemImage)
+                    .font(.system(size: 48, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.24))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(12)
+            }
+            LinearGradient(colors: [.clear, .black.opacity(0.25)], startPoint: .top, endPoint: .bottom)
 
             Text(category.localizedName)
-                .font(.title3.bold())
+                .font(.body.bold())
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .padding(14)
         }
-        .aspectRatio(1.55, contentMode: .fit)
-        .clipShape(.rect(cornerRadius: 14))
+        .compositingGroup()
+        .aspectRatio(1.82, contentMode: .fit)
+        .clipShape(.rect(cornerRadius: 10))
         .accessibilityElement(children: .combine)
     }
 }
@@ -173,6 +202,8 @@ private struct SearchMusicCategory: Identifiable {
     }
 
     static let all: [SearchMusicCategory] = [
+        .init(requestName: "爵士", localizationKey: "ui.category.jazz", systemImage: "pianokeys", colors: [.indigo, .blue]),
+        .init(requestName: "轻音乐", localizationKey: "ui.category.light_music", systemImage: "leaf.fill", colors: [.teal, .green]),
         .init(requestName: "排行榜", localizationKey: "ui.category.toplists", systemImage: "chart.bar.fill", colors: [.orange, .red]),
         .init(requestName: "播客", localizationKey: "ui.navigation.podcasts", systemImage: "mic.fill", colors: [.purple, .indigo]),
         .init(requestName: "华语", localizationKey: "ui.category.chinese", systemImage: "character.book.closed.fill", colors: [.pink, .red]),

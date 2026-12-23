@@ -8,73 +8,61 @@ struct MiniPlayerView: View {
     let artworkTransitionID: String
     let artworkTransitionNamespace: Namespace.ID
     let onExpand: () -> Void
+    @State private var artworkTint = Color.clear
+    @State private var showsPreparation = false
 
     var body: some View {
         if let song = player.currentSong {
             HStack(spacing: isInline ? 8 : 10) {
                 Button(action: onExpand) {
                     HStack(spacing: isInline ? 8 : 10) {
-                        ArtworkImage(url: song.album?.artworkURL, cornerRadius: 6)
-                            .frame(width: artworkSize, height: artworkSize)
-                            .matchedTransitionSource(
-                                id: artworkTransitionID,
-                                in: artworkTransitionNamespace
-                            )
+                        ZStack {
+                            ArtworkImage(url: song.album?.artworkURL, cornerRadius: 6, showsProgress: false)
+                                .frame(width: artworkSize, height: artworkSize)
+                                .id(song.id)
+                                .transition(songTransition)
+                        }
+                        .frame(width: artworkSize, height: artworkSize)
+                        .clipShape(.rect(cornerRadius: 6))
+                        .matchedTransitionSource(id: artworkTransitionID, in: artworkTransitionNamespace)
 
                         VStack(alignment: .leading, spacing: 1) {
                             song.markedTitle
                                 .font(.subheadline.weight(.semibold))
                                 .lineLimit(1)
-
                             if !isInline {
-                                Text(song.artistText)
-                                    .font(.caption)
+                                Text(showsPreparation && player.isLoading && player.showsPauseButton
+                                     ? song.artistText + " · " + L10n.string("ui.player.preparing_short")
+                                     : song.artistText)
+                                    .font(.footnote)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
                         }
+                        .id(song.id)
+                        .transition(songTransition)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .clipped()
                     }
+                    .animation(accessibilityReduceMotion ? nil : .easeInOut(duration: 0.28), value: song.id)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(verbatim: song.accessibleName))
                 .accessibilityValue(Text(verbatim: song.artistText))
 
-                if player.isLoading {
-                    ProgressView()
-                        .controlSize(.small)
+                Button {
+                    player.togglePlayback()
+                } label: {
+                    Image(systemName: player.showsPauseButton ? "pause.fill" : "play.fill")
+                        .font(.title3.weight(.semibold))
+                        .contentTransition(accessibilityReduceMotion ? .identity : .symbolEffect(.replace))
+                        .animation(accessibilityReduceMotion ? nil : .snappy(duration: 0.2), value: player.showsPauseButton)
                         .frame(width: 36, height: 36)
-                } else {
-                    Button {
-                        player.togglePlayback()
-                    } label: {
-                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.title3.weight(.semibold))
-                            .contentTransition(
-                                accessibilityReduceMotion
-                                    ? .identity
-                                    : .symbolEffect(
-                                        .replace.downUp.wholeSymbol,
-                                        options: .speed(1.6)
-                                    )
-                            )
-                            .animation(
-                                accessibilityReduceMotion
-                                    ? nil
-                                    : .snappy(duration: 0.2, extraBounce: 0),
-                                value: player.isPlaying
-                            )
-                            .frame(width: 36, height: 36)
-                            .contentShape(.circle)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(
-                        player.isPlaying
-                            ? L10n.string("ui.player.pause")
-                            : L10n.string("ui.common.play")
-                    )
+                        .contentShape(.circle)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(player.showsPauseButton ? L10n.string("ui.player.pause") : L10n.string("ui.common.play"))
 
                 if !isInline {
                     Button {
@@ -93,6 +81,31 @@ struct MiniPlayerView: View {
             .padding(.vertical, isInline ? 3 : 6)
             .frame(maxWidth: .infinity)
             .contentShape(.rect)
+            .background {
+                LinearGradient(colors: [artworkTint.opacity(0.24), artworkTint.opacity(0.07), .clear],
+                               startPoint: .leading, endPoint: .trailing)
+                    .clipShape(Capsule())
+            }
+            .libraryLoad(id: song.album?.artworkURL) { url in
+                // Avoid competing with audio for short-lived tracks during fast skipping.
+                try? await Task.sleep(for: .milliseconds(320))
+                guard !Task.isCancelled else { return }
+                let rgb = await ArtworkAccentColorProvider.shared.detailPalette(for: url).accentRGB
+                guard !Task.isCancelled else { return }
+                withAnimation(accessibilityReduceMotion ? nil : .easeInOut(duration: 0.38)) {
+                    artworkTint = Color(red: rgb.x, green: rgb.y, blue: rgb.z)
+                }
+            }
+            .onChange(of: song.album?.artworkURL) { _, url in
+                if url == nil { artworkTint = .clear }
+            }
+            .libraryLoad(id: player.isLoading ? song.id : nil) { _ in
+                showsPreparation = false
+                guard player.isLoading else { return }
+                try? await Task.sleep(for: .milliseconds(280))
+                guard !Task.isCancelled else { return }
+                showsPreparation = true
+            }
             .simultaneousGesture(trackSwipeGesture)
             .accessibilityAction(named: L10n.string("ui.player.previous")) {
                 Task { await player.previous() }
@@ -101,6 +114,14 @@ struct MiniPlayerView: View {
                 Task { await player.next() }
             }
         }
+    }
+
+    private var songTransition: AnyTransition {
+        if accessibilityReduceMotion { return .identity }
+        return .asymmetric(
+            insertion: .offset(x: 22).combined(with: .opacity),
+            removal: .offset(x: -22).combined(with: .opacity)
+        )
     }
 
     private var isInline: Bool {

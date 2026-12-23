@@ -148,7 +148,7 @@ struct NowPlayingArtworkPage: View {
 
                     NowPlayingSongActions(
                         song: song,
-                        showsFavoriteButton: false
+                        showsFavoriteButton: true
                     )
                 }
             }

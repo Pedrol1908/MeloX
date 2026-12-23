@@ -17,7 +17,7 @@ extension AppSettings {
     }
 
     var effectiveAppleMusicLyricsPrimaryFontSize: Double {
-        appleMusicLyricsTypographyProfile?.primaryFontSize
+        appleMusicLyricsTypographyProfile.map { min($0.primaryFontSize, 29) }
             ?? lyricsFontSize
     }
 

@@ -14,6 +14,7 @@ nonisolated struct PlaybackSnapshot: Codable, Sendable {
     let autoplayEnabled: Bool?
     let autoMixEnabled: Bool?
     let queueModeIndicator: String?
+    var origins: [QueueOrigin]? = nil
 }
 
 @MainActor

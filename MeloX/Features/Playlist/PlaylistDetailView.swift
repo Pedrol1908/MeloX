@@ -31,7 +31,8 @@ struct PlaylistDetailView: View {
     @State private var loadedTrackOffset = 0
     @State private var isLoadingMoreTracks = false
     @State private var loadMoreTracksError: String?
-    @State private var isPreparingPlayback = false
+    @State private var playbackRequest: UUID?
+    private var isPreparingPlayback: Bool { playbackRequest != nil }
     @State private var playbackErrorMessage: String?
     @State private var trackLocator = MusicCollectionTrackLocator()
     @State private var songToLocate: Int?
@@ -649,13 +650,14 @@ struct PlaylistDetailView: View {
 
     private func playAll(shuffled: Bool, startingAt song: Song? = nil) async {
         guard let currentPlaylist = playlist,
-              !isPreparingPlayback else {
+              song != nil || !isPreparingPlayback else {
             return
         }
 
-        isPreparingPlayback = true
+        let request = UUID()
+        playbackRequest = request
         playbackErrorMessage = nil
-        defer { isPreparingPlayback = false }
+        defer { if request == playbackRequest { playbackRequest = nil } }
 
         do {
             try await player.playCollection(
@@ -668,7 +670,7 @@ struct PlaylistDetailView: View {
         } catch is CancellationError {
             return
         } catch {
-            playbackErrorMessage = error.localizedDescription
+            if request == playbackRequest { playbackErrorMessage = error.localizedDescription }
         }
     }
 

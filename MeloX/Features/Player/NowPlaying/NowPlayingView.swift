@@ -116,6 +116,17 @@ struct NowPlayingView: View {
                         )
                     } else {
                         portraitContent(for: song)
+                            .background {
+                                if usesEdgeToEdgeArtwork, let url = song.album?.artworkURL {
+                                    PortraitRecordCover(url: url)
+                                        .id(url)
+                                        .transition(.opacity)
+                                }
+                            }
+                            .animation(accessibilityReduceMotion ? nil : .smooth(duration: 0.38),
+                                       value: usesEdgeToEdgeArtwork)
+                            .animation(accessibilityReduceMotion ? nil : .easeInOut(duration: 0.32),
+                                       value: song.id)
                     }
                 } else {
                     ContentUnavailableView("ui.player.no_current_song", systemImage: "music.note")
@@ -533,7 +544,7 @@ struct NowPlayingView: View {
         }
         .overlay {
             GeometryReader { _ in
-                if portraitArtworkFrame.width > 0 {
+                if portraitArtworkFrame.width > 0, !usesEdgeToEdgeArtwork {
                     NowPlayingPortraitArtwork(
                         song: song,
                         isArtworkPage: page == .artwork
@@ -796,6 +807,11 @@ struct NowPlayingView: View {
             dx: horizontalInset,
             dy: verticalInset
         )
+    }
+
+    private var usesEdgeToEdgeArtwork: Bool {
+        page == .artwork && (isPortraitArtworkExpanded || player.isLoading)
+            && player.currentSong?.album?.artworkURL != nil
     }
 
     private var isPortraitArtworkExpanded: Bool {

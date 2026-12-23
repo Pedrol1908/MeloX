@@ -1,11 +1,15 @@
 import SwiftUI
 
+struct FavoritePlaylistRoute: Hashable {}
+
 struct LibraryPlaylistsView: View {
     let searchQuery: String
 
     @Environment(NeteaseAPI.self) private var api
     @Environment(LibraryStore.self) private var library
 
+    @Namespace private var covers
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsCreation = false
     @State private var showsOrder = false
     @State private var pendingDeletion: Playlist?
@@ -18,17 +22,28 @@ struct LibraryPlaylistsView: View {
                 NavigationLink {
                     UserListeningRankView(userID: userID)
                 } label: {
-                    Label("ui.library.my_listening_rank", systemImage: "chart.bar.xaxis")
+                    HStack(spacing: 12) {
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(LinearGradient(colors: [.orange, .red, .pink], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .frame(width: 64, height: 64)
+                            .overlay { Image(systemName: "chart.bar.fill").font(.title).foregroundStyle(.white) }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("ui.library.my_listening_rank").font(.body.weight(.medium))
+                            Text("ui.shelf.rank.hint").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 .accessibilityHint("ui.library.my_listening_rank.hint")
             }
 
             if showsFavorites {
-                NavigationLink(value: LibraryPage.songs) {
+                NavigationLink(value: FavoritePlaylistRoute()) {
                     HStack(spacing: 12) {
-                        LibraryFavoritesArtwork(cornerRadius: 6).frame(width: 64, height: 64)
+                        LibraryFavoritesArtwork(cornerRadius: 6)
+                            .frame(width: 64, height: 64)
+                            .matchedTransitionSource(id: "favorites", in: covers)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(AppTab.librarySongs.title)
+                            Text(AppTab.librarySongs.title).font(.body.weight(.medium))
                             Text(L10n.format("ui.common.song_count", library.favoriteSongTotalCount))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
@@ -42,9 +57,6 @@ struct LibraryPlaylistsView: View {
                     NavigationLink(value: MusicRoute.playlist(playlist)) {
                         LibraryPlaylistRow(playlist: playlist)
                     }
-                    .musicMatchedTransitionSource(
-                        for: MusicRoute.playlist(playlist)
-                    )
                     .swipeActions(edge: .trailing) {
                         if library.canDelete(playlist) {
                             Button(role: .destructive) { pendingDeletion = playlist } label: {
@@ -65,6 +77,14 @@ struct LibraryPlaylistsView: View {
             }
         }
         .listStyle(.plain)
+        .navigationDestination(for: FavoritePlaylistRoute.self) { _ in
+            if reduceMotion {
+                LibraryView(fixedPage: .songs)
+            } else {
+                LibraryView(fixedPage: .songs)
+                    .navigationTransition(.zoom(sourceID: "favorites", in: covers))
+            }
+        }
         .disabled(isDeletingPlaylist)
         .confirmationDialog(
             "ui.playlists.delete.title",
@@ -157,10 +177,13 @@ private struct LibraryPlaylistRow: View {
         HStack(spacing: 12) {
             ArtworkImage(url: playlist.artworkURL, cornerRadius: 6)
                 .frame(width: 64, height: 64)
+                .musicMatchedTransitionSource(for: .playlist(playlist))
             VStack(alignment: .leading, spacing: 4) {
                 Text(playlist.name)
+                    .font(.body.weight(.medium))
                     .lineLimit(1)
-                Text(L10n.format("ui.common.song_count", playlist.trackCount))
+                Text(playlist.subscribed ? (playlist.creator?.nickname ?? L10n.format("ui.common.song_count", playlist.trackCount)) : L10n.format("ui.common.song_count", playlist.trackCount))
+                    .lineLimit(1)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

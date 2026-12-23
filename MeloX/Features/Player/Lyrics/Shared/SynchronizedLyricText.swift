@@ -394,6 +394,7 @@ struct SynchronizedLyricText: View {
     ) -> some View {
         Text(verbatim: text)
             .font(translationFont)
+            .lineSpacing(supplementalTextProfile == nil ? 0 : 2)
             .foregroundStyle(
                 primaryColor.opacity(translationRelativeOpacity)
             )
@@ -698,9 +699,7 @@ struct SynchronizedLyricText: View {
                 weight: .bold
             )
         }
-        return displaysRomanization && !romanizationRows.isEmpty
-            ? .callout.bold()
-            : .title3.bold()
+        return .callout.weight(.medium)
     }
 
     private var backgroundVocalSpacing: CGFloat {
@@ -813,9 +812,8 @@ struct SynchronizedLyricText: View {
 
     private var translationRelativeOpacity: Double {
         if let focusOpacityEndpoints {
-            return focusOpacityEndpoints.relativeUpcomingOpacity(
-                at: supplementalFocusProgress
-            )
+            let opacity = focusOpacityEndpoints.relativeUpcomingOpacity(at: supplementalFocusProgress)
+            return colorSchemeContrast == .increased ? opacity : min(0.86, opacity + 0.12)
         }
         return settings.lyricsTranslationOpacity
     }

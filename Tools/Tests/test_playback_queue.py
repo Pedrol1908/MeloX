@@ -115,7 +115,8 @@ struct Track {let id:Int}
 struct Playlist {let id=7; let trackIDs=(1...1900).map(Track.init); let tracks=(1...100).map{Song(id:$0)}}
 @MainActor final class View {
     var playlist: Playlist? = Playlist()
-    var isPreparingPlayback = false
+    var playbackRequest: UUID?
+    var isPreparingPlayback: Bool { playbackRequest != nil }
     var playbackErrorMessage: String?
     let player: Player
     init(_ p:Player) {player=p}
@@ -192,6 +193,37 @@ struct Playlist {let id=7; let trackIDs=(1...1900).map(Track.init); let tracks=(
             }
         }
         print("PASS: next track matches Up Next with shuffle and repeat")
+        for shuffled in [false, true] {
+            let initial = [Song(id: 7), Song(id: 9), Song(id: 10)]
+            queue.replace(with: initial, startingAt: 0, shuffleOrder: shuffled ? [0,2,1] : nil)
+            queue.insertNext(Song(id: 7))
+            queue.append(Song(id: 8))
+            queue.append(contentsOf: [Song(id: 11)], origin: .automatic)
+            let expected: [QueueOrigin] = [.manual, .collection, .collection, .manual, .automatic]
+            precondition(queue.upcomingIndices(wraps: false).map { queue.origins[$0] } == expected)
+            queue.moveUpcomingSongs(fromOffsets: IndexSet(integer: 3), toOffset: 1, wraps: false)
+            let order = queue.upcomingIndices(wraps: false)
+            precondition(order.map { queue.songs[$0].id } == (shuffled ? [7,8,10,9,11] : [7,8,9,10,11]))
+            precondition(order.map { queue.origins[$0] } == [.manual,.manual,.collection,.collection,.automatic])
+            precondition(queue.move(by: 1, wraps: false))
+            queue.clearManualUpcoming()
+            precondition(queue.currentSong?.id == 7 && queue.origins[queue.currentIndex] == .manual)
+            precondition(queue.songs.count == 5 && queue.origins.count == 5)
+            precondition(queue.upcomingIndices(wraps: false).map { queue.origins[$0] } == [.collection,.collection,.automatic])
+            if shuffled { precondition(queue.persistedShuffleOrder.sorted() == Array(queue.songs.indices)) }
+            let snapshot = PlaybackSnapshot(queue: queue.songs, currentIndex: queue.currentIndex, progress: 0,
+                repeatMode: "off", isShuffled: shuffled, shuffledOrder: queue.persistedShuffleOrder,
+                volume: 1, historySourceID: nil, heartModeEnabled: false, privateRoamingEnabled: false,
+                autoplayEnabled: true, autoMixEnabled: false, queueModeIndicator: nil, origins: queue.origins)
+            let decoded = try JSONDecoder().decode(PlaybackSnapshot.self, from: JSONEncoder().encode(snapshot))
+            var replay = PlaybackQueue()
+            replay.restore(songs: decoded.queue, currentIndex: decoded.currentIndex, isShuffled: decoded.isShuffled,
+                           shuffledOrder: decoded.shuffledOrder, origins: decoded.origins)
+            precondition(replay.origins == queue.origins && replay.nextIndex(wraps: false) == queue.nextIndex(wraps: false))
+            replay.restore(songs: initial, currentIndex: 0, isShuffled: false, shuffledOrder: [], origins: [.manual])
+            precondition(replay.origins == [.collection, .collection, .collection])
+        }
+        print("PASS: manual and automatic entries, duplicates, reorder, clear, persistence and legacy fallback")
         for i in 1...20 {s.remember(i)}
         let restored=PlaybackShuffle(defaults:defaults)
         for _ in 0..<100 {
@@ -214,7 +246,7 @@ struct Playlist {let id=7; let trackIDs=(1...1900).map(Track.init); let tracks=(
             try await Task.sleep(for:.milliseconds(10))
         }
         let saved=PlaybackPersistence(defaults:defaults).load()!
-        precondition(saved.currentIndex == 9)
+        precondition(saved.currentIndex == 9 && saved.origins == nil)
         persistence.save(saved)
         await Task.yield()
         persistence.clear()

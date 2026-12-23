@@ -140,6 +140,7 @@ nonisolated struct Album: Codable, Hashable, Identifiable {
     let type: String?
     var mark: Int?
     let albumDescription: String?
+    var libraryAddedAt: Double?
 
     var artworkURL: URL? {
         artworkURL(dimension: 1_024)
@@ -160,7 +161,7 @@ nonisolated struct Album: Codable, Hashable, Identifiable {
     enum CodingKeys: String, CodingKey {
         case id, name, picUrl, blurPicUrl, artists, artist
         case pic, picStr = "pic_str", picId, picIdStr = "picId_str"
-        case publishTime, size, type, description, mark
+        case publishTime, size, type, description, mark, subTime, subscribedTime
     }
 
     init(
@@ -204,6 +205,8 @@ nonisolated struct Album: Codable, Hashable, Identifiable {
         size = try container.decodeIfPresent(Int.self, forKey: .size)
         type = try container.decodeIfPresent(String.self, forKey: .type)
         mark = try container.decodeIfPresent(Int.self, forKey: .mark)
+        libraryAddedAt = (try? container.decode(Double.self, forKey: .subTime))
+            ?? (try? container.decode(Double.self, forKey: .subscribedTime))
         albumDescription = try container.decodeIfPresent(String.self, forKey: .description)
     }
 
@@ -218,6 +221,7 @@ nonisolated struct Album: Codable, Hashable, Identifiable {
         try container.encodeIfPresent(size, forKey: .size)
         try container.encodeIfPresent(type, forKey: .type)
         try container.encodeIfPresent(mark, forKey: .mark)
+        try container.encodeIfPresent(libraryAddedAt, forKey: .subTime)
         try container.encodeIfPresent(albumDescription, forKey: .description)
     }
 
@@ -427,6 +431,8 @@ struct Playlist: Codable, Hashable, Identifiable {
     var tracks: [Song]
     var trackIDs: [TrackReference]
     let subscribed: Bool
+    var libraryAddedAt: Double?
+    var createdAt: Double?
 
     var artworkURL: URL? {
         makeArtworkURL(from: coverURLString)
@@ -448,6 +454,7 @@ struct Playlist: Codable, Hashable, Identifiable {
     enum CodingKeys: String, CodingKey {
         case id, name, coverImgUrl, picUrl, description, trackCount, playCount
         case updateFrequency, copywriter, creator, tracks, trackIds, subscribed
+        case subscribedTime, createTime
         case toplistType = "ToplistType"
     }
 
@@ -498,6 +505,8 @@ struct Playlist: Codable, Hashable, Identifiable {
         tracks = try container.decodeIfPresent([Song].self, forKey: .tracks) ?? []
         trackIDs = try container.decodeIfPresent([TrackReference].self, forKey: .trackIds) ?? []
         subscribed = try container.decodeIfPresent(Bool.self, forKey: .subscribed) ?? false
+        libraryAddedAt = try? container.decode(Double.self, forKey: .subscribedTime)
+        createdAt = try? container.decode(Double.self, forKey: .createTime)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -515,6 +524,8 @@ struct Playlist: Codable, Hashable, Identifiable {
         try container.encode(tracks, forKey: .tracks)
         try container.encode(trackIDs, forKey: .trackIds)
         try container.encode(subscribed, forKey: .subscribed)
+        try container.encodeIfPresent(libraryAddedAt, forKey: .subscribedTime)
+        try container.encodeIfPresent(createdAt, forKey: .createTime)
     }
 }
 

@@ -91,7 +91,7 @@ struct NowPlayingSongHeader: View {
 
             NowPlayingSongActions(
                 song: song,
-                showsFavoriteButton: !usesReferenceLayout
+                showsFavoriteButton: true
             )
         }
     }

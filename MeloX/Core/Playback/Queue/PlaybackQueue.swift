@@ -46,7 +46,13 @@ enum QueuePlaybackModeIndicator: String {
     }
 }
 
+/// Store provenance per occurrence. Duplicate songs can have different origins.
+nonisolated enum QueueOrigin: Int, Codable, Sendable {
+    case collection, manual, automatic
+}
+
 struct PlaybackQueue {
+    private(set) var origins: [QueueOrigin] = []
     // Moving the playhead is safe during paging, editing the queue is not.
     private(set) var revision = 0
     private(set) var songs: [Song] = [] { didSet { revision &+= 1 } }
@@ -110,9 +116,12 @@ struct PlaybackQueue {
         songs: [Song],
         currentIndex: Int,
         isShuffled: Bool,
-        shuffledOrder: [Int]
+        shuffledOrder: [Int],
+        origins: [QueueOrigin]? = nil
     ) {
         self.songs = songs
+        self.origins = origins.flatMap { $0.count == songs.count ? $0 : nil }
+            ?? Array(repeating: .collection, count: songs.count)
         self.currentIndex = songs.isEmpty
             ? 0
             : min(max(currentIndex, 0), songs.count - 1)
@@ -121,6 +130,7 @@ struct PlaybackQueue {
 
     mutating func replace(with songs: [Song], startingAt index: Int, shuffleOrder: [Int]? = nil) {
         self.songs = songs
+        origins = Array(repeating: .collection, count: songs.count)
         currentIndex = songs.isEmpty ? 0 : min(max(index, 0), songs.count - 1)
         setShuffleOrder(shuffleOrder)
     }
@@ -183,13 +193,14 @@ struct PlaybackQueue {
     }
 
     mutating func append(_ song: Song) {
-        append(contentsOf: [song])
+        append(contentsOf: [song], origin: .manual)
     }
 
-    mutating func append(contentsOf newSongs: [Song]) {
+    mutating func append(contentsOf newSongs: [Song], origin: QueueOrigin = .collection) {
         guard !newSongs.isEmpty else { return }
         let firstNewIndex = songs.count
         songs.append(contentsOf: newSongs)
+        origins.append(contentsOf: repeatElement(origin, count: newSongs.count))
         guard isShuffled else { return }
 
         nextCycle = nil
@@ -204,6 +215,7 @@ struct PlaybackQueue {
 
         let insertionIndex = min(currentIndex + 1, songs.endIndex)
         songs.insert(song, at: insertionIndex)
+        origins.insert(.manual, at: insertionIndex)
 
         guard isShuffled else { return }
 
@@ -274,6 +286,10 @@ struct PlaybackQueue {
                 contentsOf: songs.indices.prefix(currentIndex)
             )
         }
+        let upcomingOrigins = moved(
+            positions.map { origins[$0] }, fromOffsets: source, toOffset: destination
+        )
+        for (position, origin) in zip(positions, upcomingOrigins) { origins[position] = origin }
         let upcomingSongs = moved(
             positions.map { songs[$0] },
             fromOffsets: source,
@@ -282,6 +298,22 @@ struct PlaybackQueue {
         for (position, song) in zip(positions, upcomingSongs) {
             songs[position] = song
         }
+    }
+
+    /// Remove only manual items that have yet to play, retaining the exact current occurrence.
+    mutating func clearManualUpcoming() {
+        let removed = Set(upcomingIndices(wraps: false).filter { origins[$0] == .manual })
+        guard !removed.isEmpty else { return }
+        let keep = songs.indices.filter { !removed.contains($0) }
+        let remap = Dictionary(uniqueKeysWithValues: keep.enumerated().map { ($1, $0) })
+        guard let current = remap[currentIndex] else { return }
+        let order = isShuffled ? shuffledOrder.compactMap { remap[$0] } : nil
+        let retainedSongs = keep.map { songs[$0] }
+        let retainedOrigins = keep.map { origins[$0] }
+        songs = retainedSongs
+        origins = retainedOrigins
+        currentIndex = current
+        setShuffleOrder(order)
     }
 
     private mutating func alignShufflePosition() {

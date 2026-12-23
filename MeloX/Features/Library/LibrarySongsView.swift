@@ -1,7 +1,9 @@
 import SwiftUI
 
 struct LibrarySongsView: View {
-    let searchQuery: String
+    @Binding var searchQuery: String
+    @State private var showsSearch = false
+    @FocusState private var searchFocused: Bool
 
     @Environment(LibraryStore.self) private var library
     @Environment(PlayerStore.self) private var player
@@ -15,7 +17,10 @@ struct LibrarySongsView: View {
     @State private var searchPreparationID: UUID?
     @State private var isStartingHeartMode = false
     @State private var heartModeErrorMessage: String?
-    @State private var isPreparingPlayback = false
+    @State private var playbackRequest: UUID?
+    private var isPreparingPlayback: Bool { playbackRequest != nil }
+    @State private var searchRequestCount = 0
+    @State private var needsSearchFocus = false
     @State private var playbackErrorMessage: String?
     @State private var trackLocator = MusicCollectionTrackLocator()
     @State private var songToLocate: Int?
@@ -26,6 +31,36 @@ struct LibrarySongsView: View {
         let showsArtwork = settings.showsCollectionTrackArtwork
         ScrollViewReader { proxy in
             List {
+                if showsSearch {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        TextField("ui.library.search.favorite_songs", text: $searchQuery)
+                            .focused($searchFocused)
+                            .autocorrectionDisabled()
+                            .submitLabel(.search)
+                        Button {
+                            searchQuery = ""
+                            searchFocused = false
+                            showsSearch = false
+                        } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("ui.common.cancel")
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(.thinMaterial, in: Capsule())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .id("favorite-search")
+                    .onAppear {
+                        if needsSearchFocus {
+                            searchFocused = true
+                            needsSearchFocus = false
+                        }
+                    }
+                }
                 if !songs.isEmpty {
                     if isSearching {
                         searchPlaybackButtons
@@ -70,6 +105,19 @@ struct LibrarySongsView: View {
                     .listRowBackground(Color.clear)
             }
             .scrollContentBackground(.hidden)
+            .scrollDismissesKeyboard(.interactively)
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top < -36
+            } action: { _, pulled in
+                if pulled, !showsSearch {
+                    needsSearchFocus = true
+                    showsSearch = true
+                }
+            }
+            .onChange(of: searchRequestCount) { _, _ in
+                proxy.scrollTo("favorite-search", anchor: .top)
+                searchFocused = true
+            }
             .libraryLoad(id: songToLocate) { songID in
                 await locateSong(songID)
             }
@@ -88,7 +136,19 @@ struct LibrarySongsView: View {
                     ProgressView()
                         .accessibilityLabel("ui.collection.locating_playing")
                 }
+                if let id = library.likedPlaylistID,
+                   let url = URL(string: "https://music.163.com/playlist?id=\(id)") {
+                    ShareLink(item: url) {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .accessibilityLabel("ui.common.share")
+                }
                 Menu {
+                    Button("ui.library.search.favorite_songs", systemImage: "magnifyingglass") {
+                        needsSearchFocus = true
+                        showsSearch = true
+                        searchRequestCount += 1
+                    }
                     Button("ui.favorites.cover.title", systemImage: "photo.on.rectangle") {
                         showsCoverSettings = true
                     }
@@ -129,7 +189,7 @@ struct LibrarySongsView: View {
             }
         }
         .overlay {
-            emptyState
+            emptyState.allowsHitTesting(false)
         }
         .libraryLoad(id: searchRequest) { _ in
             await prepareSearchResults(debounced: true)
@@ -238,6 +298,7 @@ struct LibrarySongsView: View {
 
     private var favoritesHeader: some View {
         MusicCollectionPhoneHeader(
+            compact: true,
             title: AppTab.librarySongs.title,
             subtitle: library.profile?.nickname ?? L10n.string("ui.service.netease_cloud_music"),
             metadataText: L10n.joined(
@@ -412,12 +473,14 @@ struct LibrarySongsView: View {
     }
 
     private func playDisplayedSongs(startingAt song: Song? = nil, shuffled: Bool = false) {
-        guard !isPreparingPlayback else { return }
-        isPreparingPlayback = true
+        guard song != nil || !isPreparingPlayback else { return }
+        let request = UUID()
+        playbackRequest = request
         playbackErrorMessage = nil
 
         Task { @MainActor in
-            defer { isPreparingPlayback = false }
+            guard request == playbackRequest else { return }
+            defer { if request == playbackRequest { playbackRequest = nil } }
             do {
                 try await player.playCollection(
                     ids: isSearching ? [] : library.favoriteSongIDs,
@@ -429,7 +492,7 @@ struct LibrarySongsView: View {
             } catch is CancellationError {
                 return
             } catch {
-                playbackErrorMessage = error.localizedDescription
+                if request == playbackRequest { playbackErrorMessage = error.localizedDescription }
             }
         }
     }

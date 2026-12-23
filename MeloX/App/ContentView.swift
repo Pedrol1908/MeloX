@@ -495,7 +495,8 @@ struct ContentView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .tabBarMinimizeBehavior(usesTabletNavigation ? .never : .onScrollDown)
+        .tabBarMinimizeBehavior(.never)
+        .tint(.red)
         .environment(\.musicUsesSidebar, usesTabletNavigation)
         .environment(\.musicNavigationNamespace, musicNavigationNamespace)
     }
@@ -576,33 +577,38 @@ struct ContentView: View {
     private func primaryToolbar(
         for tab: AppTab
     ) -> some ToolbarContent {
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            if library.isLoggedIn {
-                Button {
-                    navigate(to: .privateMessages, in: tab)
-                } label: {
-                    MusicToolbarSymbol(systemName: "bubble.left.and.bubble.right")
+        let hasHome = settings.visibleTabs.contains(.home) || settings.visibleTabs.contains(.recommended)
+        let showsTools = usesTabletNavigation || tab == .home || tab == .recommended
+            || (!hasHome && settings.visibleTabs.first == tab)
+        if showsTools || (tab != .librarySongs && tab != .libraryCloud && tab != .libraryPlaylists) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if showsTools {
+                    if library.isLoggedIn {
+                        Button {
+                            navigate(to: .privateMessages, in: tab)
+                        } label: {
+                            MusicToolbarSymbol(systemName: "bubble.left.and.bubble.right")
+                        }
+                        .accessibilityLabel("ui.messages.private.title")
+                        .accessibilityHint("ui.messages.private.open_hint")
+                        .accessibilityIdentifier("navigation-private-messages")
+                    }
+                    Button {
+                        navigate(to: .songRecognition, in: tab)
+                    } label: {
+                        MusicToolbarSymbol(systemName: "waveform")
+                    }
+                    .accessibilityLabel("ui.recognition.title")
+                    .accessibilityIdentifier("navigation-recognition")
                 }
-                .accessibilityLabel("ui.messages.private.title")
-                .accessibilityHint("ui.messages.private.open_hint")
-                .accessibilityIdentifier("navigation-private-messages")
-            }
-
-            Button {
-                navigate(to: .songRecognition, in: tab)
-            } label: {
-                MusicToolbarSymbol(systemName: "waveform")
-            }
-            .accessibilityLabel("ui.recognition.title")
-            .accessibilityIdentifier("navigation-recognition")
-
-            if !usesTabletNavigation {
-                Button {
-                    presentedSheet = .settings
-                } label: {
-                    accountToolbarLabel
+                if !usesTabletNavigation {
+                    Button {
+                        presentedSheet = .settings
+                    } label: {
+                        accountToolbarLabel
+                    }
+                    .accessibilityLabel(accountToolbarAccessibilityLabel)
                 }
-                .accessibilityLabel(accountToolbarAccessibilityLabel)
             }
         }
     }

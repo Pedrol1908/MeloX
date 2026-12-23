@@ -16,6 +16,7 @@ struct NowPlayingQueuePage: View {
     @State private var scrollOffset: CGFloat = 0
     @State private var isSongHeaderHidden = false
     @State private var isSongHeaderAtRest = true
+    @State private var adding = false
 
     init(
         song: Song,
@@ -50,36 +51,22 @@ struct NowPlayingQueuePage: View {
                     .accessibilityHidden(true)
 
                 Section {
-                    Text("ui.player.continue_playing")
-                        .font(.title2.bold())
-                        .padding(.top, 14)
-                        .padding(.bottom, 10)
-                        .listRowInsets(.init())
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-
-                    if upcomingEntries.isEmpty {
-                        ContentUnavailableView(
-                            "ui.player.no_up_next",
-                            systemImage: "list.bullet"
-                        )
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .listRowInsets(
-                            .init(
-                                top: 24,
-                                leading: 0,
-                                bottom: 24,
-                                trailing: 0
-                            )
-                        )
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                    } else {
-                        ForEach(upcomingEntries) { entry in
+                    let groups = queueGroups
+                    let firstManual = groups.first { $0.origin == .manual }?.id
+                    if firstManual == nil {
+                        queueTitle(.manual, canClear: false)
+                        addButton
+                    }
+                    ForEach(groups) { group in
+                        queueTitle(group.origin, canClear: group.id == firstManual)
+                        ForEach(group.entries) { entry in
                             NowPlayingQueueRow(entry: entry)
                         }
-                        .onMove(perform: moveQueueItems)
+                        .onMove { source, destination in
+                            moveQueueItems(from: IndexSet(source.map { $0 + group.offset }),
+                                           to: destination + group.offset)
+                        }
+                        if group.id == firstManual { addButton }
                     }
                     if player.isPrivateRoaming {
                         if let roamingError {
@@ -93,6 +80,7 @@ struct NowPlayingQueuePage: View {
                 }
             }
             .listStyle(.plain)
+            .sheet(isPresented: $adding) { QueueSongPicker() }
             .listSectionSpacing(0)
             .scrollContentBackground(.hidden)
             .scrollIndicators(.visible)
@@ -156,6 +144,62 @@ struct NowPlayingQueuePage: View {
                 onSongHeaderOffsetChange(0)
             }
         }
+    }
+
+    private struct QueueGroup: Identifiable {
+        let offset: Int
+        let origin: QueueOrigin
+        var entries: [UpcomingQueueEntry]
+        var id: Int { offset }
+    }
+
+    // Keep the same order as Next (including shuffle and duplicate IDs).
+    private var queueGroups: [QueueGroup] {
+        var groups: [QueueGroup] = []
+        for (offset, entry) in upcomingEntries.enumerated() {
+            let origin = player.queueOrigin(at: entry.queueIndex)
+            if groups.last?.origin != origin {
+                groups.append(QueueGroup(offset: offset, origin: origin, entries: []))
+            }
+            let index = groups.count - 1
+            groups[index].entries.append(entry)
+        }
+        return groups
+    }
+
+    private func queueTitle(_ origin: QueueOrigin, canClear: Bool) -> some View {
+        HStack {
+            switch origin {
+            case .manual: Text("ui.queue.manual")
+            case .collection: Text("ui.player.continue_playing")
+            case .automatic: Label("ui.queue.automatic", systemImage: "infinity")
+            }
+            Spacer()
+            if canClear {
+                Button("ui.common.clear") { player.clearManualUpcoming() }
+                    .buttonStyle(.plain).font(.subheadline).foregroundStyle(.secondary)
+            } else if origin == .automatic {
+                if player.isPrivateRoaming {
+                    Text("ui.home.action.private_roaming").font(.footnote).foregroundStyle(.secondary)
+                } else if player.isHeartModeActive {
+                    Text("ui.home.action.heart_mode").font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .font(.headline)
+        .padding(.top, 12).padding(.bottom, 6)
+        .listRowInsets(.init()).listRowSeparator(.hidden).listRowBackground(Color.clear)
+    }
+
+    private var addButton: some View {
+        Button { adding = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "plus").frame(width: 44, height: 44)
+                    .background(.white.opacity(0.12), in: .rect(cornerRadius: 6))
+                Text("ui.queue.add").font(.body.weight(.medium))
+            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).listRowInsets(.init()).listRowSeparator(.hidden).listRowBackground(Color.clear)
     }
 
     private func loadMoreRadio() async {
@@ -396,6 +440,61 @@ private struct NowPlayingQueueRow: View {
     private func play() {
         Task {
             await player.playFromQueue(at: entry.queueIndex)
+        }
+    }
+}
+
+private struct QueueSongPicker: View {
+    @Environment(LibraryStore.self) private var library
+    @Environment(PlayerStore.self) private var player
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    private var choices: [Song] {
+        var seen = Set<Int>()
+        let songs = (library.favoriteSongs + player.queue).filter { seen.insert($0.id).inserted }
+        return filterMusicCollectionTracks(songs, query: normalizedLibrarySearchQuery(query))
+    }
+
+    var body: some View {
+        NavigationStack {
+            List(choices) { song in
+                Button {
+                    dismiss()
+                    Task { await player.playNext(song) }
+                } label: {
+                    HStack(spacing: 12) {
+                        ArtworkImage(url: song.album?.artworkURL(dimension: 160), cornerRadius: 5)
+                            .frame(width: 44, height: 44)
+                        VStack(alignment: .leading) {
+                            song.markedTitle.font(.body.weight(.medium))
+                            Text(song.artistText).font(.subheadline).foregroundStyle(.secondary)
+                        }.lineLimit(1)
+                        Spacer()
+                        Image(systemName: "plus").foregroundStyle(.tint)
+                    }.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onAppear {
+                    if library.favoriteSongs.last?.id == song.id, library.hasMoreFavoriteSongs {
+                        Task { await library.loadMoreFavoriteSongs() }
+                    }
+                }
+            }
+            .listStyle(.plain)
+            .searchable(text: $query)
+            .libraryLoad(id: query.isEmpty ? nil : query) { _ in
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
+                await library.loadRemainingFavoriteSongs()
+            }
+            .navigationTitle("ui.queue.add")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("ui.common.cancel") { dismiss() }
+                }
+            }
         }
     }
 }

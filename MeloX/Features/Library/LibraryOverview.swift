@@ -10,37 +10,11 @@ struct LibraryOverview: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                if library.isLoggedIn, pages.contains(.albums), !library.favoriteAlbums.isEmpty {
-                    LibraryAlbumGrid(albums: Array(library.favoriteAlbums.prefix(6)))
-                        .padding(.top, 8)
-                        .padding(.bottom, 24)
-                }
-
-                ForEach(pages) { page in
-                    NavigationLink(value: page) {
-                        HStack(spacing: 16) {
-                            Image(systemName: page.systemImage)
-                                .font(.title2)
-                                .symbolRenderingMode(.monochrome)
-                                .frame(width: 26)
-                                .accessibilityHidden(true)
-                            Text(page.title)
-                                .font(.body)
-                                .multilineTextAlignment(.leading)
-                            Spacer(minLength: 4)
-                            Image(systemName: "chevron.forward")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                                .accessibilityHidden(true)
-                        }
-                        .padding(.vertical, 8)
-                        .frame(minHeight: 54)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    if page != pages.last {
-                        Divider().padding(.leading, 42)
-                    }
+                if library.isLoggedIn, let id = library.profile?.id, !pages.isEmpty {
+                    LibraryShelf(account: id) { categories }
+                        .id(id)
+                } else {
+                    categories
                 }
 
                 if case .failed(let message) = library.phase, library.profile == nil {
@@ -64,7 +38,36 @@ struct LibraryOverview: View {
         .navigationTitle("ui.ios.library.title")
         .toolbarTitleDisplayMode(typeSize.isAccessibilitySize ? .large : .inlineLarge)
         .refreshable { await library.refresh(force: true) }
-        .task(id: settings.cookie) { await library.refresh() }
+        .libraryLoad(id: settings.cookie) { _ in await library.refresh() }
         .libraryErrorAlert()
+    }
+
+    private var categories: some View {
+        ForEach(pages) { page in
+            NavigationLink(value: page) {
+                HStack(spacing: 16) {
+                    Image(systemName: page.systemImage)
+                        .font(.title2)
+                        .symbolRenderingMode(.monochrome)
+                        .frame(width: 26)
+                        .accessibilityHidden(true)
+                    Text(page.title)
+                        .font(.body)
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.forward")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
+                .padding(.vertical, 8)
+                .frame(minHeight: 48)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if page != pages.last {
+                Divider().padding(.leading, 42)
+            }
+        }
     }
 }

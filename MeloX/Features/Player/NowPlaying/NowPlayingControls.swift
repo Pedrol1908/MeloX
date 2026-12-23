@@ -239,30 +239,10 @@ struct NowPlayingTransportControls: View {
             Button {
                 player.togglePlayback()
             } label: {
-                Group {
-                    if player.isLoading {
-                        ProgressView()
-                            .controlSize(.large)
-                            .tint(.white)
-                    } else {
-                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: isTablet ? 30 : 48, weight: .medium))
-                            .contentTransition(
-                                accessibilityReduceMotion
-                                    ? .identity
-                                    : .symbolEffect(
-                                        .replace.downUp.wholeSymbol,
-                                        options: .speed(1.6)
-                                    )
-                            )
-                            .animation(
-                                accessibilityReduceMotion
-                                    ? nil
-                                    : .snappy(duration: 0.2, extraBounce: 0),
-                                value: player.isPlaying
-                            )
-                    }
-                }
+                Image(systemName: player.showsPauseButton ? "pause.fill" : "play.fill")
+                    .font(.system(size: isTablet ? 30 : 48, weight: .medium))
+                    .contentTransition(accessibilityReduceMotion ? .identity : .symbolEffect(.replace))
+                    .animation(accessibilityReduceMotion ? nil : .snappy(duration: 0.2), value: player.showsPauseButton)
                 .frame(width: controlDiameter, height: controlDiameter)
                 .contentShape(.circle)
             }
@@ -273,7 +253,7 @@ struct NowPlayingTransportControls: View {
                 )
             )
             .accessibilityLabel(
-                player.isPlaying
+                player.showsPauseButton
                     ? L10n.string("ui.player.pause")
                     : L10n.string("ui.common.play")
             )

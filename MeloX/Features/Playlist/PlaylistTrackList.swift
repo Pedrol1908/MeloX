@@ -116,7 +116,7 @@ struct PlaylistTrackRow: View {
 
                     if showsArtwork {
                         ArtworkImage(url: song.album?.artworkURL(dimension: 160) ?? albumArtworkURL, cornerRadius: 5)
-                            .frame(width: 48, height: 48)
+                            .frame(width: 44, height: 44)
                     }
 
                     trackNumberOrPlaybackStatus
@@ -124,7 +124,8 @@ struct PlaylistTrackRow: View {
 
                     VStack(alignment: .leading, spacing: 3) {
                         song.markedTitle
-                            .font(.body)
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(isCurrentSong ? Color.red : Color.primary)
                             .lineLimit(1)
 
                         if !usesWideTrackColumns {
@@ -281,18 +282,9 @@ struct PlaylistTrackRow: View {
     @ViewBuilder
     private var trackNumberOrPlaybackStatus: some View {
         if isCurrentSong && !isSelectingDownloads {
-            ZStack {
-                Circle()
-                    .stroke(Color.primary.opacity(0.60), lineWidth: 1.5)
-
-                if player.isLoading {
-                    ProgressView()
-                        .controlSize(.mini)
-                } else {
-                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.caption.weight(.bold))
-                }
-            }
+            Image(systemName: player.isLoading ? "circle.fill" : (player.isPlaying ? "waveform" : "pause.fill"))
+                .font(player.isLoading ? .system(size: 7) : .body.weight(.medium))
+                .foregroundStyle(.red)
             .frame(width: showsArtwork ? 26 : 32, height: showsArtwork ? 26 : 32)
         } else {
             Text(

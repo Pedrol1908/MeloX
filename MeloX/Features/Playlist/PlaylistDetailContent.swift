@@ -216,6 +216,7 @@ struct StandardMusicCollectionDetailHero: View {
 }
 
 struct MusicCollectionPhoneHeader<Artwork: View, Actions: View>: View {
+    var compact = false
     let title: String
     let subtitle: String
     let metadataText: String
@@ -226,7 +227,7 @@ struct MusicCollectionPhoneHeader<Artwork: View, Actions: View>: View {
         VStack(spacing: 0) {
             artwork()
                 .containerRelativeFrame(.horizontal) { width, _ in
-                    min(width * 0.68, 300)
+                    compact ? min(width * 0.61, 268) : min(width * 0.68, 300)
                 }
                 .shadow(color: .black.opacity(0.18), radius: 18, y: 10)
 
@@ -234,26 +235,26 @@ struct MusicCollectionPhoneHeader<Artwork: View, Actions: View>: View {
                 .font(.title2.weight(.bold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
-                .padding(.top, 24)
+                .padding(.top, compact ? 17 : 24)
                 .padding(.horizontal, 24)
 
             Text(subtitle)
-                .font(.title3)
+                .font(compact ? .body.weight(.medium) : .title3)
                 .lineLimit(1)
-                .padding(.top, 8)
+                .padding(.top, compact ? 3 : 8)
 
             Text(metadataText)
-                .font(.subheadline.weight(.medium))
+                .font(compact ? .footnote.weight(.medium) : .subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .padding(.top, 7)
+                .padding(.top, compact ? 3 : 7)
 
             actions()
                 .padding(.top, 17)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 26)
-        .padding(.bottom, 22)
+        .padding(.top, compact ? 14 : 26)
+        .padding(.bottom, compact ? 13 : 22)
     }
 }
 

@@ -36,11 +36,12 @@ extension View {
 private struct MusicMatchedTransitionSourceModifier: ViewModifier {
     let route: MusicRoute
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.musicNavigationNamespace) private var namespace
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if route.usesCardExpansionTransition, let namespace {
+        if !reduceMotion, route.usesCardExpansionTransition, let namespace {
             content.matchedTransitionSource(
                 id: route.transitionID,
                 in: namespace
@@ -76,10 +77,11 @@ private struct ArtworkDetailAssetsPrefetchModifier: ViewModifier {
 private struct MusicNavigationTransitionModifier: ViewModifier {
     let route: MusicRoute
     let namespace: Namespace.ID
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if route.usesCardExpansionTransition {
+        if !reduceMotion, route.usesCardExpansionTransition {
             content.navigationTransition(
                 .zoom(sourceID: route.transitionID, in: namespace)
             )
