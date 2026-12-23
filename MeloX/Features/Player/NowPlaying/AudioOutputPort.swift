@@ -46,7 +46,7 @@ struct AudioOutputPort {
         // recognized symbol, never the device name, port UID or a generic guess.
         let key = isBluetooth && !uid.isEmpty ? "audio.output.symbol.v1." + Self.digest(uid) : nil
         let alias = isBluetooth && !Self.models.isEmpty ? Self.models[Self.digest(name)] : nil
-        let hints = [alias].compactMap { $0 } + labels + [name]
+        let hints = [alias].compactMap { $0 } + [name] + labels
         for hint in hints {
             if let symbol = Self.recognizedSymbol(hint) {
                 if let key, defaults.string(forKey: key) != symbol { defaults.set(symbol, forKey: key) }
@@ -66,8 +66,10 @@ struct AudioOutputPort {
     // Match the more specific models before their product families. Keep aliases
     // for renamed SF Symbols and use only glyphs available on the running OS.
     private static let matches: [(terms: [String], symbols: [String])] = [
-        (["airpodspro", "a3063", "a3064", "a3065", "a3047", "a3048", "a3049",
-          "a2931", "a2699", "a2698", "a2084", "a2083"], ["airpodspro", "airpods.pro"]),
+        (["airpodspro3", "airpodsprogen3", "airpodspro第3代", "airpodspro第三代",
+          "a3063", "a3064", "a3065"], ["airpods.pro.gen3", "airpodspro", "airpods.pro"]),
+        (["airpodspro", "a3047", "a3048", "a3049", "a2931", "a2699", "a2698", "a2084", "a2083"],
+         ["airpods.pro.gen1", "airpodspro", "airpods.pro"]),
         (["airpodsmax", "a3454", "a3184", "a2096"], ["airpodsmax", "airpods.max"]),
         (["airpods4", "airpods第4代", "a3056", "a3055", "a3057", "a3053", "a3050", "a3054"],
          ["airpods.gen4", "airpods"]),
