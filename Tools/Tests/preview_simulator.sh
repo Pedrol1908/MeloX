@@ -92,9 +92,9 @@ replace("MeloX/Features/Library/LibraryShelf.swift", "                    .paddi
 # Only substitute the hardware route source in this simulator checkout.
 replace("MeloX/Features/Player/NowPlaying/NowPlayingAudioOutput.swift", """
         let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
-        name = Self.displayName(for: outputs.map { ($0.portType, $0.portName) })""", """
-        name = Self.displayName(for: ListeningPreviewProbe.previewOutputs)
-        ListeningPreviewProbe.observedOutput = name""")
+        output = Self.presentation(for: outputs.map { ($0.portType, $0.portName) })""", """
+        output = Self.presentation(for: ListeningPreviewProbe.previewOutputs)
+        ListeningPreviewProbe.observedOutput = output""")
 replace("MeloX/Features/Cloud/CloudMusicView.swift", "            .fileImporter(", """
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("MeloXPreviewManage"))) { _ in
                 managingSpace = true
@@ -250,7 +250,7 @@ launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/melox
 echo "$launch"
 pid=$(echo "$launch"|awk '{print $2}')
 for i in {1..480}; do
-    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud cloud-manage artwork headphones scrub queue playlist suggestions results; do
+    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud cloud-manage artwork headphones headphones-max headphones-generic scrub queue playlist suggestions results; do
         if [[ ! -e "$docs/$name.done" ]] && grep -qs "^Capture $name$" "$docs/report.txt"; then
             xcrun simctl io "$device" screenshot "build/probe/$name.png"
             if [[ "$name" == library || "$name" == favorites || "$name" == suggestions ]]; then
@@ -328,7 +328,8 @@ import os, re
 r = Path("build/probe/report.txt").read_text()
 screens = ("library", "library-light", "pins", "recent", "favorites-light", "playlists", "albums",
            "favorites-gradient", "favorites-collage", "favorites-photo", "cover-settings", "search-tab",
-           "favorites-many", "favorites-nested", "cloud", "cloud-manage", "artwork", "headphones")
+           "favorites-many", "favorites-nested", "cloud", "cloud-manage", "artwork", "headphones",
+           "headphones-max", "headphones-generic")
 assert "Default, customized and reset navigation checked" in r
 assert "Fixture output changes OK" in r
 assert "Favorites navigation OK" in r

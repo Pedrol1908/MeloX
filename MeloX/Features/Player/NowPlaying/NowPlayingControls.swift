@@ -359,14 +359,17 @@ struct NowPlayingVolumeControl: View {
 }
 
 struct AudioRoutePicker: UIViewRepresentable {
+    var usesDeviceIcon = false
+
     func makeUIView(context: Context) -> AVRoutePickerView {
-        let picker = AVRoutePickerView()
-        picker.tintColor = .white
-        picker.activeTintColor = .systemPink
-        return picker
+        AVRoutePickerView()
     }
 
-    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
+    func updateUIView(_ picker: AVRoutePickerView, context: Context) {
+        // Keep the real route picker in charge of taps and accessibility.
+        picker.tintColor = usesDeviceIcon ? .clear : .white
+        picker.activeTintColor = usesDeviceIcon ? .clear : .systemPink
+    }
 }
 
 private final class AlignedSystemVolumeView: MPVolumeView {

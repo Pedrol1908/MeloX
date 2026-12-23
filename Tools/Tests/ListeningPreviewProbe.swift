@@ -103,30 +103,47 @@ struct ListeningPreviewProbe: View {
     }
 
     static var previewOutputs: [(AVAudioSession.Port, String)] = [(.builtInSpeaker, "iPhone")]
-    static var observedOutput: String? = "pending"
+    static var observedOutput: NowPlayingAudioOutput.Output?
 
     private func checkOutputRoutes() async {
         precondition(settings.floatingLyrics.usesAirPlaySlot)
-        precondition(NowPlayingAudioOutput.displayName(for: []) == nil)
-        precondition(NowPlayingAudioOutput.displayName(for: [(.builtInReceiver, "iPhone"), (.headphones, "   ")]) == nil)
-        precondition(NowPlayingAudioOutput.displayName(for: [(.bluetoothHFP, "Headset"), (.bluetoothLE, "Headset")]) == "Headset")
-        precondition(NowPlayingAudioOutput.displayName(for: [(.airPlay, "Kitchen"), (.airPlay, "Desk")]) == "Kitchen · Desk")
+        let resolve = NowPlayingAudioOutput.presentation(for:)
+        precondition(resolve([]) == nil)
+        precondition(resolve([(.builtInReceiver, "iPhone"), (.headphones, "   ")]) == nil)
+        precondition(resolve([(.bluetoothHFP, "Headset"), (.bluetoothLE, "Headset")]) ==
+            NowPlayingAudioOutput.Output(name: "Headset", symbol: "headphones"))
+        precondition(resolve([(.airPlay, "Kitchen"), (.airPlay, "Desk")]) ==
+            NowPlayingAudioOutput.Output(name: "Kitchen · Desk", symbol: nil))
+        precondition(resolve([(.bluetoothA2DP, "我的 AirPods Pro 2")])?.symbol == "airpodspro")
+        precondition(resolve([(.bluetoothA2DP, "AIRPODS")])?.symbol == "airpods")
+        precondition(resolve([(.headphones, "有线耳机")])?.symbol == "headphones")
+        precondition(resolve([(.carAudio, "汽车")])?.symbol == "car.fill")
+        precondition(resolve([(.airPlay, "HomePod mini")])?.symbol == "homepodmini")
+        precondition(resolve([(.airPlay, "客厅")])?.symbol == nil)
         screen = 11
         await capture("artwork")
         precondition(Self.observedOutput == nil)
-        Self.previewOutputs = [(.bluetoothA2DP, " AirPods Pro ")]
-        NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil)
+
+        func changeOutput(_ port: AVAudioSession.Port, _ name: String) {
+            Self.previewOutputs = [(port, name)]
+            NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil)
+        }
+        changeOutput(.bluetoothA2DP, " AirPods Pro ")
         await capture("headphones")
-        precondition(Self.observedOutput == "AirPods Pro")
-        Self.previewOutputs = [(.airPlay, "客厅音箱")]
-        NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil)
+        precondition(Self.observedOutput == NowPlayingAudioOutput.Output(name: "AirPods Pro", symbol: "airpodspro"))
+        changeOutput(.bluetoothA2DP, "AirPods Max")
+        await capture("headphones-max")
+        precondition(Self.observedOutput == NowPlayingAudioOutput.Output(name: "AirPods Max", symbol: "airpodsmax"))
+        changeOutput(.bluetoothA2DP, "我的耳机")
+        await capture("headphones-generic")
+        precondition(Self.observedOutput == NowPlayingAudioOutput.Output(name: "我的耳机", symbol: "headphones"))
+        changeOutput(.airPlay, "客厅音箱")
         try? await Task.sleep(for: .milliseconds(500))
-        precondition(Self.observedOutput == "客厅音箱")
-        Self.previewOutputs = [(.builtInSpeaker, "iPhone")]
-        NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil)
+        precondition(Self.observedOutput == NowPlayingAudioOutput.Output(name: "客厅音箱", symbol: "hifispeaker"))
+        changeOutput(.builtInSpeaker, "iPhone")
         try? await Task.sleep(for: .milliseconds(500))
         precondition(Self.observedOutput == nil)
-        log("Fixture output changes OK: speaker, Bluetooth, AirPlay, speaker")
+        log("Fixture output changes OK: speaker, AirPods Pro, AirPods Max, generic, AirPlay, speaker")
         screen = 0
     }
 
