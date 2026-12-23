@@ -146,10 +146,8 @@ struct NowPlayingArtworkPage: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                    NowPlayingSongActions(
-                        song: song,
-                        showsFavoriteButton: false
-                    )
+                    NowPlayingSongActions(song: song)
+                        .foregroundStyle(.white)
                 }
             }
             .padding(.bottom, NowPlayingBottomControls.coreHeight)

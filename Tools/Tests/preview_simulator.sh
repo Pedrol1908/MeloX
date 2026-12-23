@@ -39,13 +39,67 @@ extension LibraryStore {
         favoriteSongIDSet = Set(favoriteSongIDs)
         favoriteSongTotalCount = favoriteSongs.count
         favoriteSongsNextOffset = favoriteSongs.count
+        favoriteArtists = [Artist(id: 900_000, name: "MeloX", picURL: MeloXDesignPreview.covers[1])]
         favoritePlaylists = MeloXDesignPreview.explorePlaylists
+        favoritePlaylists[0].libraryAddedAt = 1_700_000_003_000
         favoriteAlbums = favoritePlaylists.prefix(10).map { item in
-            Album(id: item.id, name: item.name, picURL: item.coverURLString)
+            let index = (item.id - 902_000) % MeloXDesignPreview.songs.count
+            var album = Album(id: item.id, name: MeloXDesignPreview.songs[index].name,
+                              picURL: MeloXDesignPreview.covers[(index + 2) % 3])
+            album.libraryAddedAt = Double(1_700_000_000 + item.id)
+            return album
         }
     }
 }
 """)
+cloud = Path("MeloX/Core/Cloud/CloudMusicStore.swift")
+replace(cloud, "    func refresh(force: Bool = false) async {", """
+    func refresh(force: Bool = false) async {
+        if MeloXDesignPreview.isEnabled {
+            items = MeloXDesignPreview.songs.enumerated().map { index, song in
+                let data = try! JSONEncoder().encode(song)
+                let row: [String: Any] = ["simpleSong": try! JSONSerialization.jsonObject(with: data),
+                                          "fileSize": (index + 1) * 12_000_000]
+                return try! JSONDecoder().decode(CloudSong.self, from: JSONSerialization.data(withJSONObject: row))
+            }
+            totalCount = items.count
+            usedSize = 252_000_000
+            maxSize = 1_000_000_000
+            return
+        }""")
+# Exercise the actual pin editor, restored selection and lower library grid.
+replace("MeloX/Features/Library/LibraryShelf.swift", "        .sheet(isPresented: $editing,", """
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("MeloXPreviewPins"))) { note in
+            switch note.object as? String {
+            case "edit": editing = true
+            case "close": editing = false
+            default: break
+            }
+        }
+        .sheet(isPresented: $editing,""")
+replace("MeloX/Features/Library/LibraryOverview.swift", "        ScrollView {", """
+        ScrollViewReader { scroll in
+        ScrollView {""")
+replace("MeloX/Features/Library/LibraryOverview.swift", "        .navigationTitle(", """
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("MeloXPreviewRecent"))) { _ in
+            scroll.scrollTo("recent", anchor: .top)
+        }
+        }
+        .navigationTitle(""")
+replace("MeloX/Features/Library/LibraryShelf.swift", "                    .padding(.top, 22)", """
+                    .id("recent")
+                    .padding(.top, 22)""")
+# Only substitute the hardware route source in this simulator checkout.
+replace("MeloX/Features/Player/NowPlaying/NowPlayingAudioOutput.swift", """
+        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+        name = Self.displayName(for: outputs.map { ($0.portType, $0.portName) })""", """
+        name = Self.displayName(for: ListeningPreviewProbe.previewOutputs)
+        ListeningPreviewProbe.observedOutput = name""")
+replace("MeloX/Features/Cloud/CloudMusicView.swift", "            .fileImporter(", """
+            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("MeloXPreviewManage"))) { _ in
+                managingSpace = true
+            }
+            .fileImporter(""")
 # Switch the actual tab selection and push the real favorites route on top of
 # the playlists page. These hooks only exist in this disposable simulator app.
 replace("MeloX/App/ContentView.swift", "            .onChange(of: selectedTab) { _, tab in", """
@@ -180,7 +234,7 @@ echo "Using iPhone 17 simulator $device, SDK $sdk"
 # Exercise optimized async cleanup while retaining the debug-only fixtures.
 swift_optimization=-Onone
 if [[ "${MELOX_LIBRARY_PREVIEW_ONLY:-false}" == true ]]; then swift_optimization=-O; fi
-xcodebuild -project MeloX.xcodeproj -scheme MeloX -configuration Debug SWIFT_OPTIMIZATION_LEVEL="$swift_optimization" -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/Sim ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build >build/simulator.log 2>&1 || { grep -E 'error:|failed|FAILED' build/simulator.log | tail -45; exit 1; }
+xcodebuild -project MeloX.xcodeproj -scheme MeloX -configuration Debug SWIFT_OPTIMIZATION_LEVEL="$swift_optimization" SWIFT_COMPILATION_MODE=wholemodule -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/Sim ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build >build/simulator.log 2>&1 || { grep -E 'error:|failed|FAILED' build/simulator.log | tail -45; exit 1; }
 xcrun simctl boot "$device"
 xcrun simctl bootstatus "$device" -b
 xcrun simctl ui "$device" appearance dark
@@ -195,8 +249,8 @@ export SIMCTL_CHILD_MELOX_LIBRARY_PREVIEW_ONLY="${MELOX_LIBRARY_PREVIEW_ONLY:-fa
 launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/meloxout --stderr=/tmp/meloxerr "$device" "$bundle" -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN)
 echo "$launch"
 pid=$(echo "$launch"|awk '{print $2}')
-for i in {1..240}; do
-    for name in library favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab scrub queue playlist suggestions results; do
+for i in {1..480}; do
+    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud cloud-manage artwork headphones scrub queue playlist suggestions results; do
         if [[ ! -e "$docs/$name.done" ]] && grep -qs "^Capture $name$" "$docs/report.txt"; then
             xcrun simctl io "$device" screenshot "build/probe/$name.png"
             if [[ "$name" == library || "$name" == favorites || "$name" == suggestions ]]; then
@@ -247,14 +301,36 @@ for x in stride(from: 0, to: image.pixelsWide, by: 12) {
 }
 print("Custom cover pixels", red, white, total)
 precondition(total > 0 && red * 4 > total && white * 25 > total, "Custom cover did not render")
+// Sample the selected tab itself. Colored album artwork elsewhere is irrelevant.
+for (file, center) in [("favorites", 0.32), ("favorites-collage", 0.32),
+                       ("favorites-nested", 0.50), ("library", 0.50), ("cloud", 0.68)] {
+    let data = try Data(contentsOf: URL(fileURLWithPath: "build/probe/\(file).png"))
+    let shot = NSBitmapImageRep(data: data)!.cgImage!
+    let w = Double(shot.width), h = Double(shot.height)
+    let target = CGRect(x: w * (center - 0.055), y: h * 0.908, width: w * 0.11, height: h * 0.065)
+    let crop = NSBitmapImageRep(cgImage: shot.cropping(to: target)!)
+    var accent = 0
+    for x in stride(from: 0, to: crop.pixelsWide, by: 3) {
+        for y in stride(from: 0, to: crop.pixelsHigh, by: 3) {
+            guard let c = crop.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+            if c.redComponent > 0.80 && c.greenComponent < 0.52 && c.blueComponent < 0.61 {
+                accent += 1
+            }
+        }
+    }
+    print("Red tab samples", file, accent)
+    precondition(accent > 35, "Expected red selected tab in \(file)")
+}
 SWIFT
 python3 - <<'PY'
 from pathlib import Path
 import os, re
 r = Path("build/probe/report.txt").read_text()
-screens = ("library", "library-light", "favorites-light", "playlists", "albums",
+screens = ("library", "library-light", "pins", "recent", "favorites-light", "playlists", "albums",
            "favorites-gradient", "favorites-collage", "favorites-photo", "cover-settings", "search-tab",
-           "favorites-many", "favorites-nested")
+           "favorites-many", "favorites-nested", "cloud", "cloud-manage", "artwork", "headphones")
+assert "Default, customized and reset navigation checked" in r
+assert "Fixture output changes OK" in r
 assert "Favorites navigation OK" in r
 # An artwork-derived palette may override the system appearance in both captures.
 assert Path("build/probe/favorites.png").stat().st_size > 10000

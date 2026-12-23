@@ -10,6 +10,7 @@ struct TrackRowView: View {
     var index: Int?
     var showsArtwork = false
     var secondaryMetadata: String?
+    var usesCloudStyle = false
 
     @State private var presentedSheet: TrackRowSheet?
 
@@ -31,11 +32,16 @@ struct TrackRowView: View {
             }
 
             VStack(alignment: .leading, spacing: 3) {
-                song.markedTitle
-                    .font(.body)
-                    .lineLimit(1)
+                if usesCloudStyle {
+                    song.markedTitle
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(player.currentSong?.id == song.id ? Color.red : Color.primary)
+                        .lineLimit(1)
+                } else {
+                    song.markedTitle.font(.body).lineLimit(1)
+                }
                 Text(subtitleText)
-                    .font(.caption)
+                    .font(usesCloudStyle ? .subheadline : .caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -54,7 +60,7 @@ struct TrackRowView: View {
             }
             if song.durationMS > 0 {
                 Text(song.durationText)
-                    .font(.caption.monospacedDigit())
+                    .font(usesCloudStyle ? .footnote.monospacedDigit() : .caption.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
         }

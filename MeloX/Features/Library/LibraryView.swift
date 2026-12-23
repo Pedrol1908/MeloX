@@ -73,7 +73,8 @@ struct LibraryView: View {
         .libraryNavigationTitle(
             fixedPage.map { AppTab(libraryPage: $0).title } ?? AppTab.library.title,
             isPresented: showsNavigationTitle,
-            showsFavoritesHeader: showsFavoritesHeader
+            showsFavoritesHeader: showsFavoritesHeader,
+            showsCloudTitle: fixedPage == .cloud
         )
         .librarySearchable(
             text: $searchQuery,
@@ -217,12 +218,16 @@ private extension View {
     func libraryNavigationTitle(
         _ title: String,
         isPresented: Bool,
-        showsFavoritesHeader: Bool
+        showsFavoritesHeader: Bool,
+        showsCloudTitle: Bool
     ) -> some View {
         if isPresented, showsFavoritesHeader {
             navigationTitle("")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarBackground(.hidden, for: .navigationBar)
+        } else if isPresented, showsCloudTitle {
+            navigationTitle(title)
+                .toolbarTitleDisplayMode(.inlineLarge)
         } else if isPresented {
             navigationTitle(title)
                 .navigationBarTitleDisplayMode(.large)

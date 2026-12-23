@@ -442,14 +442,14 @@ struct NowPlayingPageSelector: View {
                         accessibilityLabel: L10n.string("ui.settings.lyrics.title")
                     )
 
-                    Spacer()
-
-                    if settings.floatingLyrics.showsPlayerButton {
-                        FloatingLyricsButton()
+                    if settings.floatingLyrics.usesAirPlaySlot {
+                        NowPlayingAudioOutput()
+                    } else {
                         Spacer()
-                    } else if settings.floatingLyrics.usesAirPlaySlot {
-                        AudioRoutePicker().frame(width: 44, height: 44)
-                        Spacer()
+                        if settings.floatingLyrics.showsPlayerButton {
+                            FloatingLyricsButton()
+                            Spacer()
+                        }
                     }
 
                     pageButton(

@@ -2287,3 +2287,12 @@
 "ui.desktop.artist.all_albums" = "All Albums";
 "ui.desktop.artist.all_songs" = "All Songs";
 "ui.desktop.artist.catalog_empty" = "No releases available";
+
+"ui.shelf.collections" = "Albums & Playlists";
+"ui.shelf.recent" = "Recently Added";
+"ui.shelf.edit" = "Edit Pins";
+"ui.shelf.add" = "Pin to Library";
+"ui.shelf.unpin" = "Unpin";
+"ui.shelf.hint" = "Drag covers to reorder up to 6 pins.";
+"ui.cloud.manage" = "Manage Storage";
+"ui.cloud.manage.hint" = "Sorted by size. Swipe left to delete a song from the cloud.";

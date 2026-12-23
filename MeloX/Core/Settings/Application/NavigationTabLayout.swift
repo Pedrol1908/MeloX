@@ -14,6 +14,13 @@ final class NavigationTabLayout {
             sections = Self.defaultSections(stored: stored)
             return
         }
+        // A clean install and Reset must yield the same five iPhone tabs.
+        let legacyKeys = ["melox.navigation.separatedLibraryPages", "melox.navigation.homeTabOrder",
+                          "melox.navigation.tabOrder"]
+        if !legacyKeys.contains(where: { defaults.object(forKey: $0) != nil }) {
+            sections = Self.defaultSections(stored: [:])
+            return
+        }
         // Earlier releases stored a single placement for each page.
         let separatedIDs = defaults.stringArray(forKey: "melox.navigation.separatedLibraryPages")
         let separated = Set(separatedIDs?.compactMap(LibraryPage.init(rawValue:)) ?? [.cloud])
@@ -53,8 +60,10 @@ final class NavigationTabLayout {
     }
 
     private static func defaultSections(stored: [String: [String: [String]]]) -> [AppPagePlacement: OrderedNavigationItems<AppTab>] {
-        sections(home: [.recommended, .music, .podcasts], library: LibraryPage.availableCases.filter { $0 != .cloud },
-                 tabBar: [.home, .explore, .library, .libraryCloud], stored: stored)
+        let order: [LibraryPage] = [.playlists, .artists, .albums, .songs, .downloads, .podcasts, .localMusic, .history]
+        return sections(home: [.recommended, .music, .podcasts, .explore],
+                        library: order.filter { LibraryPage.availableCases.contains($0) },
+                        tabBar: [.home, .librarySongs, .library, .libraryCloud], stored: stored)
     }
 
     private static func sections(home: [AppTab], library: [LibraryPage], tabBar: [AppTab],

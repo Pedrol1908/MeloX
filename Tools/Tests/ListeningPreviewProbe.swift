@@ -1,4 +1,5 @@
 #if DEBUG && targetEnvironment(simulator)
+import AVFoundation
 import SwiftUI
 
 /// Runs only in the disposable simulator job. The host captures the entire
@@ -36,6 +37,8 @@ struct ListeningPreviewProbe: View {
                 NavigationStack { FavoritesCoverSettingsView() }
             case 10:
                 ContentView(initialTab: .search)
+            case 11: NowPlayingView(initialPage: .artwork)
+            case 12: ContentView(initialTab: .libraryCloud)
             default: Color.black
             }
         }
@@ -50,6 +53,7 @@ struct ListeningPreviewProbe: View {
         await player.restore()
         await lyrics.load(for: player.currentSong)
         await checkLibrary()
+        await checkOutputRoutes()
         if ProcessInfo.processInfo.environment["MELOX_LIBRARY_PREVIEW_ONLY"] == "true" {
             log("DONE")
             return
@@ -98,18 +102,59 @@ struct ListeningPreviewProbe: View {
         log("DONE")
     }
 
+    static var previewOutputs: [(AVAudioSession.Port, String)] = [(.builtInSpeaker, "iPhone")]
+    static var observedOutput: String? = "pending"
+
+    private func checkOutputRoutes() async {
+        precondition(settings.floatingLyrics.usesAirPlaySlot)
+        precondition(NowPlayingAudioOutput.displayName(for: []) == nil)
+        precondition(NowPlayingAudioOutput.displayName(for: [(.builtInReceiver, "iPhone"), (.headphones, "   ")]) == nil)
+        precondition(NowPlayingAudioOutput.displayName(for: [(.bluetoothHFP, "Headset"), (.bluetoothLE, "Headset")]) == "Headset")
+        precondition(NowPlayingAudioOutput.displayName(for: [(.airPlay, "Kitchen"), (.airPlay, "Desk")]) == "Kitchen · Desk")
+        screen = 11
+        await capture("artwork")
+        precondition(Self.observedOutput == nil)
+        Self.previewOutputs = [(.bluetoothA2DP, " AirPods Pro ")]
+        NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil)
+        await capture("headphones")
+        precondition(Self.observedOutput == "AirPods Pro")
+        Self.previewOutputs = [(.airPlay, "客厅音箱")]
+        NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil)
+        try? await Task.sleep(for: .milliseconds(500))
+        precondition(Self.observedOutput == "客厅音箱")
+        Self.previewOutputs = [(.builtInSpeaker, "iPhone")]
+        NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil)
+        try? await Task.sleep(for: .milliseconds(500))
+        precondition(Self.observedOutput == nil)
+        log("Fixture output changes OK: speaker, Bluetooth, AirPlay, speaker")
+        screen = 0
+    }
+
     private func checkLibrary() async {
-        settings.setTab(.explore, visible: false, in: .tabBar)
-        settings.setTab(.librarySongs, visible: true, in: .tabBar)
-        settings.navigationLayout.reorder([.home, .librarySongs, .library, .libraryCloud], in: .tabBar)
-        settings.setTab(.librarySongs, visible: false, in: .library)
+        let expectedTabs: [AppTab] = [.home, .librarySongs, .library, .libraryCloud, .search]
+        precondition(settings.visibleTabs == expectedTabs)
+        let scratch = UserDefaults(suiteName: UUID().uuidString)!
+        let layout = NavigationTabLayout(defaults: scratch)
+        layout.setTab(.librarySongs, visible: false, in: .tabBar)
+        layout.setTab(.explore, visible: true, in: .tabBar)
+        let restored = NavigationTabLayout(defaults: scratch)
+        precondition(restored[.tabBar].visibleItems.contains(.explore))
+        precondition(!restored[.tabBar].visibleItems.contains(.librarySongs))
+        restored.reset()
+        precondition(restored[.tabBar].visibleItems + [.search] == expectedTabs)
+        log("Default, customized and reset navigation checked")
         settings.opensLibraryOverview = true
         settings.restoresLastLibraryPage = false
         library.installPreviewLibrary()
-        precondition(settings.visibleTabs == [.home, .librarySongs, .library, .libraryCloud, .search])
         precondition(UIImage(named: "LibraryTab") != nil)
         screen = 5
         await capture("library")
+        NotificationCenter.default.post(name: Notification.Name("MeloXPreviewPins"), object: "edit")
+        await capture("pins")
+        NotificationCenter.default.post(name: Notification.Name("MeloXPreviewPins"), object: "close")
+        try? await Task.sleep(for: .seconds(1))
+        NotificationCenter.default.post(name: Notification.Name("MeloXPreviewRecent"), object: nil)
+        await capture("recent")
         await checkFavoritesNavigation()
         screen = 6
         await checkFavoritesCovers()
@@ -122,6 +167,10 @@ struct ListeningPreviewProbe: View {
         await capture("albums")
         screen = 10
         await capture("search-tab")
+        screen = 12
+        await capture("cloud")
+        NotificationCenter.default.post(name: Notification.Name("MeloXPreviewManage"), object: nil)
+        await capture("cloud-manage")
         screen = 0
     }
 

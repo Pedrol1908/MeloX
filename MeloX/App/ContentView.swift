@@ -496,6 +496,7 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, minHeight: 44)
         }
         .tabBarMinimizeBehavior(usesTabletNavigation ? .never : .onScrollDown)
+        .tint(.red)
         .environment(\.musicUsesSidebar, usesTabletNavigation)
         .environment(\.musicNavigationNamespace, musicNavigationNamespace)
     }
@@ -577,26 +578,28 @@ struct ContentView: View {
         for tab: AppTab
     ) -> some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
-            if library.isLoggedIn {
-                Button {
-                    navigate(to: .privateMessages, in: tab)
-                } label: {
-                    MusicToolbarSymbol(systemName: "bubble.left.and.bubble.right")
+            if usesTabletNavigation || (tab != .library && tab != .libraryCloud) {
+                if library.isLoggedIn {
+                    Button {
+                        navigate(to: .privateMessages, in: tab)
+                    } label: {
+                        MusicToolbarSymbol(systemName: "bubble.left.and.bubble.right")
+                    }
+                    .accessibilityLabel("ui.messages.private.title")
+                    .accessibilityHint("ui.messages.private.open_hint")
+                    .accessibilityIdentifier("navigation-private-messages")
                 }
-                .accessibilityLabel("ui.messages.private.title")
-                .accessibilityHint("ui.messages.private.open_hint")
-                .accessibilityIdentifier("navigation-private-messages")
+
+                Button {
+                    navigate(to: .songRecognition, in: tab)
+                } label: {
+                    MusicToolbarSymbol(systemName: "waveform")
+                }
+                .accessibilityLabel("ui.recognition.title")
+                .accessibilityIdentifier("navigation-recognition")
             }
 
-            Button {
-                navigate(to: .songRecognition, in: tab)
-            } label: {
-                MusicToolbarSymbol(systemName: "waveform")
-            }
-            .accessibilityLabel("ui.recognition.title")
-            .accessibilityIdentifier("navigation-recognition")
-
-            if !usesTabletNavigation {
+            if !usesTabletNavigation && tab != .libraryCloud {
                 Button {
                     presentedSheet = .settings
                 } label: {

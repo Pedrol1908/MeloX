@@ -81,7 +81,7 @@ struct LibrarySongsView: View {
         .background { artworkBackground }
         .foregroundStyle(.primary)
         .environment(\.colorScheme, palette.colorScheme)
-        .toolbarColorScheme(palette.colorScheme, for: .navigationBar, .tabBar)
+        .toolbarColorScheme(palette.colorScheme, for: .navigationBar)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if songToLocate != nil {
@@ -225,6 +225,7 @@ struct LibrarySongsView: View {
             blurredArtworkImage: coverAssets?.blurredBackdropImage,
             palette: palette
         )
+        // Keep cover contrast local to the header. The shared tab bar uses the app tint.
         .overlay {
             if settings.favoritesCover.style == .latest, let accent = coverAssets?.palette.accentRGB {
                 LinearGradient(
@@ -233,6 +234,16 @@ struct LibrarySongsView: View {
                 )
                 .ignoresSafeArea()
             }
+        }
+        .overlay {
+            let base = palette.prefersDarkAppearance ? Color.black : Color.white
+            LinearGradient(stops: [
+                .init(color: .clear, location: 0.22),
+                .init(color: base.opacity(0.60), location: 0.63),
+                .init(color: base.opacity(0.95), location: 0.88)
+            ], startPoint: .top, endPoint: .bottom)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
         }
     }
 
