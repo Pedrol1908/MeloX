@@ -46,6 +46,37 @@ extension LibraryStore {
     }
 }
 """)
+# Switch the actual tab selection and push the real favorites route on top of
+# the playlists page. These hooks only exist in this disposable simulator app.
+replace("MeloX/App/ContentView.swift", "            .onChange(of: selectedTab) { _, tab in", """
+            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("MeloXPreviewNavigation"))) { note in
+                switch note.object as? String {
+                case "favorites": selectedTab = .librarySongs
+                case "library": selectedTab = .library
+                case "playlists": navigationPaths[.library, default: NavigationPath()].append(LibraryPage.playlists)
+                case "push": navigationPaths[.library, default: NavigationPath()].append(LibraryPage.songs)
+                case "pop": navigationPaths[.library] = NavigationPath()
+                default: break
+                }
+            }
+            .onChange(of: selectedTab) { _, tab in""")
+library.write_text(library.read_text() + r"""
+extension LibraryStore {
+    func restorePreviewFavorites(_ rows: [Song], ids: [Int], artwork: URL?) throws {
+        guard let profile else { preconditionFailure("Missing preview profile") }
+        let cache = LibraryContentSnapshot(
+            profile: profile, accountDetail: nil, favoriteSongs: rows,
+            favoriteSongIDs: ids, hasLoadedFavoriteSongs: true, favoriteSongsNextOffset: rows.count,
+            favoritePlaylists: favoritePlaylists, favoriteAlbums: favoriteAlbums, favoriteArtists: [],
+            subscribedPodcasts: [], subscribedPodcastTotalCount: 0, subscribedPodcastsNextOffset: 0,
+            hasMoreSubscribedPodcasts: false, recentSongs: [], likedPlaylistID: 3_448_218_456,
+            likedPlaylistArtworkURL: artwork
+        )
+        let data = try JSONEncoder().encode(cache)
+        restoreContent(try JSONDecoder().decode(LibraryContentSnapshot.self, from: data))
+    }
+}
+""")
 replace("MeloX/Features/Player/NowPlaying/NowPlayingControls.swift",
         ".onDisappear { scrub.cancel() }", """
         .onAppear {
@@ -162,7 +193,7 @@ launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/melox
 echo "$launch"
 pid=$(echo "$launch"|awk '{print $2}')
 for i in {1..240}; do
-    for name in library favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab scrub queue playlist suggestions results; do
+    for name in library favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab scrub queue playlist suggestions results; do
         if [[ ! -e "$docs/$name.done" ]] && grep -qs "^Capture $name$" "$docs/report.txt"; then
             xcrun simctl io "$device" screenshot "build/probe/$name.png"
             if [[ "$name" == library || "$name" == favorites || "$name" == suggestions ]]; then
@@ -219,7 +250,9 @@ from pathlib import Path
 import os, re
 r = Path("build/probe/report.txt").read_text()
 screens = ("library", "library-light", "favorites-light", "playlists", "albums",
-           "favorites-gradient", "favorites-collage", "favorites-photo", "cover-settings", "search-tab")
+           "favorites-gradient", "favorites-collage", "favorites-photo", "cover-settings", "search-tab",
+           "favorites-many", "favorites-nested")
+assert "Favorites navigation OK" in r
 # An artwork-derived palette may override the system appearance in both captures.
 assert Path("build/probe/favorites.png").stat().st_size > 10000
 assert "Favorite covers checked, photo saved, restored and removed" in r

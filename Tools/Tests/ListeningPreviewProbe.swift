@@ -110,6 +110,7 @@ struct ListeningPreviewProbe: View {
         precondition(UIImage(named: "LibraryTab") != nil)
         screen = 5
         await capture("library")
+        await checkFavoritesNavigation()
         screen = 6
         await checkFavoritesCovers()
         settings.opensLibraryOverview = false
@@ -122,6 +123,48 @@ struct ListeningPreviewProbe: View {
         screen = 10
         await capture("search-tab")
         screen = 0
+    }
+
+    private func checkFavoritesNavigation() async {
+        let fixtures = library.favoriteSongs
+        let songs: [Song] = (0..<1_942).map { i in
+            let sample = fixtures[i % fixtures.count]
+            return Song(id: 2_500_000_000 + i, name: sample.name, artists: sample.artists,
+                        album: i % 9 == 0 ? nil : sample.album, durationMS: 190_000)
+        }
+        let ids = songs.map(\.id)
+        func navigate(_ destination: String) {
+            NotificationCenter.default.post(name: Notification.Name("MeloXPreviewNavigation"),
+                                            object: destination)
+        }
+        log("Opening cached favorites via tab")
+        do {
+            // A pre-cover snapshot has no likedPlaylistArtworkURL.
+            try library.restorePreviewFavorites(songs, ids: ids, artwork: nil)
+            navigate("favorites")
+            await capture("favorites-many")
+            log("Replacing cached rows with a refreshed first page")
+            let first = Array(songs.prefix(100))
+            try library.restorePreviewFavorites(first, ids: ids, artwork: MeloXDesignPreview.toplist.artworkURL)
+            try await Task.sleep(for: .milliseconds(600))
+            navigate("library")
+            try await Task.sleep(for: .milliseconds(600))
+            log("Opening favorites from playlists")
+            navigate("playlists")
+            try await Task.sleep(for: .seconds(1))
+            navigate("push")
+            await capture("favorites-nested")
+            for _ in 0..<3 {
+                navigate("favorites")
+                try await Task.sleep(for: .milliseconds(350))
+                navigate("library")
+                try await Task.sleep(for: .milliseconds(350))
+            }
+            navigate("pop")
+            try await Task.sleep(for: .milliseconds(400))
+            library.installPreviewLibrary()
+            log("Favorites navigation OK")
+        } catch { fatalError("Preview navigation failed \(error)") }
     }
 
     private func checkFavoritesCovers() async {
