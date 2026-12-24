@@ -8,6 +8,7 @@ struct NowPlayingAudioOutput: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(PlayerStore.self) private var player
     @State private var output: Output?
+    @State private var reader = HeadphoneModelReader()
 
     struct Output: Equatable {
         let name: String
@@ -50,8 +51,10 @@ struct NowPlayingAudioOutput: View {
         .frame(maxWidth: .infinity)
         .frame(height: 50)
         .onAppear { refresh() }
+        .onDisappear { reader.cancel() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refresh() }
+            if phase == .background { reader.cancel() }
         }
         .onChange(of: player.isPlaying) { _, playing in
             if playing { refresh() }
@@ -64,8 +67,16 @@ struct NowPlayingAudioOutput: View {
     }
 
     private func refresh() {
-        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
-        output = Self.presentation(for: outputs.map { AudioOutputPort($0) })
+        let outputs = AudioOutputPort.current
+        output = Self.presentation(for: outputs)
+        guard outputs.count == 1, let port = outputs.first, port.isBluetooth else {
+            reader.cancel()
+            return
+        }
+        guard scenePhase == .active else { return }
+        reader.identify(port) { [display = $output] symbol in
+            display.wrappedValue = Output(name: port.name, symbol: symbol)
+        }
     }
 
     static func presentation(for outputs: [AudioOutputPort]) -> Output? {

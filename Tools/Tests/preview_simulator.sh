@@ -89,16 +89,24 @@ replace("MeloX/Features/Library/LibraryOverview.swift", "        .navigationTitl
 replace("MeloX/Features/Library/LibraryShelf.swift", "                    .padding(.top, 22)", """
                     .id("recent")
                     .padding(.top, 22)""")
-# A synthetic alias exercises the optional local profile without publishing device names.
-import base64, hashlib, plistlib
-identifier = base64.b64encode(hashlib.sha256("午后听着海浪一起等晚风回来".encode()).digest()).decode()
-Path("MeloX/AudioOutputModels.plist").write_bytes(plistlib.dumps({identifier: "AirPods Pro 3"}))
-# Only substitute the hardware route source in this simulator checkout.
-replace("MeloX/Features/Player/NowPlaying/NowPlayingAudioOutput.swift", """
-        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
-        output = Self.presentation(for: outputs.map { AudioOutputPort($0) })""", """
-        output = Self.presentation(for: ListeningPreviewProbe.previewOutputs)
-        ListeningPreviewProbe.observedOutput = output""")
+# Simulate the system route and the value returned by the accessory only.
+# The real model parser, active-route checks, UID cache and UI still run.
+replace("MeloX/Features/Player/NowPlaying/AudioOutputPort.swift",
+        "AVAudioSession.sharedInstance().currentRoute.outputs.map { AudioOutputPort($0) }",
+        "ListeningPreviewProbe.previewOutputs")
+replace("MeloX/Features/Player/NowPlaying/HeadphoneModelReader.swift",
+        "        requestModel(for: port)", """
+        let result = ListeningPreviewProbe.previewProduct.flatMap { HeadphoneIdentity.productModel($0) }
+            ?? ListeningPreviewProbe.previewModel.flatMap { HeadphoneIdentity.modelNumber($0) }
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(60))
+            guard let self, self.route?.uid == port.uid else { return }
+            self.finish(result)
+        }""")
+replace("MeloX/Features/Player/NowPlaying/NowPlayingAudioOutput.swift",
+        "        .onAppear { refresh() }", """
+        .onChange(of: output, initial: true) { _, value in ListeningPreviewProbe.observedOutput = value }
+        .onAppear { refresh() }""")
 replace("MeloX/Features/Cloud/CloudMusicView.swift", "            .fileImporter(", """
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("MeloXPreviewManage"))) { _ in
                 managingSpace = true
@@ -336,6 +344,7 @@ screens = ("library", "library-light", "pins", "recent", "favorites-light", "pla
            "headphones-max", "headphones-generic", "headphones-renamed", "headphones-beats")
 assert "Per-port rename, distinct devices" in r
 assert "Default, customized and reset navigation checked" in r
+assert "Hardware model and product ID checks OK" in r
 assert "Fixture output changes OK" in r
 assert "Favorites navigation OK" in r
 # An artwork-derived palette may override the system appearance in both captures.
