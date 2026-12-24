@@ -262,6 +262,7 @@ struct ListeningPreviewProbe: View {
         precondition(view.document?.groups.count == lyrics.lyrics.count && !frame.groups.isEmpty)
         precondition(view.onLineTap != nil && view.seekTime(forGroup: 1) == lyrics.lyrics[1].time)
         precondition(config.content.showsTranslation == translated && config.layout.focusOffset == 0)
+        precondition(!view.showsRowVisibilityMenuItems)
         precondition(view.defersSurfaceBlendToHost && config.effects.topEdgeFadeFraction == 0)
         log("Melisma frame OK: translated \(translated), focus \(frame.timeline.focus), rows \(frame.groups.count), canvas \(view.visibleCanvasRect?.height ?? view.bounds.height)/\(view.bounds.height)")
     }

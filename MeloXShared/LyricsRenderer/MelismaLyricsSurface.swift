@@ -67,6 +67,9 @@ struct MelismaLyricsSurface {
     }
 
     @MainActor private func update(_ view: LyricsView, state: Coordinator) {
+        // Visibility is persisted by AppSettings. The library's built-in
+        // context menu would only toggle it until the next clock update.
+        if view.showsRowVisibilityMenuItems { view.showsRowVisibilityMenuItems = false }
         let becameVisible = active && !view.automaticDisplayUpdates
         if active != view.automaticDisplayUpdates { view.automaticDisplayUpdates = active }
         guard active else { return }
