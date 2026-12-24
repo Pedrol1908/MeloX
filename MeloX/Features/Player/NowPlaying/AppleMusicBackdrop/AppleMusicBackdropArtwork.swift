@@ -1,3 +1,4 @@
+import Nuke
 import SwiftUI
 import UIKit
 
@@ -88,15 +89,20 @@ private final class AppleMusicBackdropArtworkCache {
         }
 
         let task = Task<UIImage?, Never> {
+            // Share the cover's request and cache. A separate CDN thumbnail can
+            // time out even after the visible artwork has finished loading.
+            var request = ImageRequest(url: sourceURL)
+            request.thumbnail = ImageRequest.ThumbnailOptions(
+                size: CGSize(width: 128, height: 128), contentMode: .aspectFill
+            )
+            if let image = try? await ImagePipeline.shared.image(for: request) {
+                return image
+            }
             let optimizedURL = Self.optimizedArtworkURL(for: sourceURL)
-            if let image = await Self.download(from: optimizedURL) {
-                return image
+            if optimizedURL != sourceURL {
+                return await Self.download(from: optimizedURL)
             }
-            if optimizedURL != sourceURL,
-               let image = await Self.download(from: sourceURL) {
-                return image
-            }
-            return nil
+            return await Self.download(from: sourceURL)
         }
         rawTasks[sourceURL] = task
         let image = await task.value

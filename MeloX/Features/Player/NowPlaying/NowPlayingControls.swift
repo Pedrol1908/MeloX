@@ -17,8 +17,12 @@ struct NowPlayingProgressControl: View {
             )
             .sliderThumbVisibility(.hidden)
             .tint(.white)
-            .opacity(0.67)
+            .opacity(0.6)
             .frame(height: 36)
+            .background {
+                Capsule().fill(.white.opacity(0.16)).frame(height: 7)
+                    .allowsHitTesting(false)
+            }
             .accessibilityLabel("ui.player.progress")
             .accessibilityValue(
                 L10n.format(
@@ -48,7 +52,7 @@ struct NowPlayingProgressControl: View {
                     value: player.isAutoMixTransitioning
                 )
             }
-            .font(.system(size: 12, weight: .bold).monospacedDigit())
+            .font(.system(size: 12, weight: .heavy).monospacedDigit())
             .foregroundStyle(.white.opacity(0.44))
             .frame(height: 16)
             .offset(y: -5)
@@ -142,6 +146,11 @@ private struct NowPlayingQualityMenu: View {
 
     var body: some View {
         Menu {
+            if settings.decorativeAtmosBadge,
+               player.effectivePlaybackQuality != nil || player.hasAtmosSource {
+                Text(L10n.format("ui.player.source_quality", sourceQualityTitle))
+                Divider()
+            }
             if player.availablePlaybackQualities.isEmpty {
                 Text("ui.player.loading_quality")
             } else {
@@ -152,15 +161,19 @@ private struct NowPlayingQualityMenu: View {
                 }
             }
         } label: {
-            HStack(spacing: 4) {
-                if !player.hasAtmosSource {
-                    Image(systemName: "waveform")
-                        .font(.system(size: 11, weight: .semibold))
+            Group {
+                if settings.decorativeAtmosBadge || player.hasAtmosSource {
+                    NowPlayingAtmosBadge()
+                } else {
+                    HStack(spacing: 4) {
+                        Image(systemName: "waveform")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(verbatim: sourceQualityTitle)
+                            .font(.system(size: 13, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
                 }
-                Text(verbatim: displayedQualityTitle)
-                    .font(.system(size: 13, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
             }
             .foregroundStyle(.white.opacity(0.43))
             .frame(minWidth: 78, maxWidth: 156, minHeight: 28)
@@ -168,11 +181,11 @@ private struct NowPlayingQualityMenu: View {
         }
         .tint(.white)
         .accessibilityLabel("ui.player.playback_quality")
-        .accessibilityValue(displayedQualityTitle)
+        .accessibilityValue(sourceQualityTitle)
         .accessibilityHint("ui.player.quality_hint")
     }
 
-    private var displayedQualityTitle: String {
+    private var sourceQualityTitle: String {
         if player.hasAtmosSource { return "Dolby Atmos" }
         return player.effectivePlaybackQuality?.title ?? L10n.string("ui.player.quality")
     }
@@ -186,6 +199,26 @@ private struct NowPlayingQualityMenu: View {
             },
             set: { player.selectPlaybackQuality($0) }
         )
+    }
+}
+
+/// Only the visual label changes. The menu and VoiceOver always read the source quality.
+private struct NowPlayingAtmosBadge: View {
+    var body: some View {
+        HStack(spacing: 2.5) {
+            HStack(spacing: 1.5) {
+                UnevenRoundedRectangle(bottomTrailingRadius: 5, topTrailingRadius: 5, style: .circular)
+                    .frame(width: 6.25, height: 10)
+                UnevenRoundedRectangle(topLeadingRadius: 5, bottomLeadingRadius: 5, style: .circular)
+                    .frame(width: 6.25, height: 10)
+            }
+            Text(verbatim: "Dolby")
+                .font(.system(size: 13.5, weight: .bold))
+            Text(verbatim: "Atmos")
+                .font(.system(size: 13.5, weight: .medium))
+        }
+        .fixedSize()
+        .accessibilityHidden(true)
     }
 }
 
@@ -230,7 +263,7 @@ struct NowPlayingTransportControls: View {
                 Task { await player.previous() }
             } label: {
                 Image(systemName: "backward.fill")
-                    .font(.system(size: isTablet ? 24 : (isPortrait ? 29 : 34), weight: .medium))
+                    .font(.system(size: isTablet ? 24 : (isPortrait ? 28.5 : 34), weight: .medium))
                     .frame(width: controlDiameter, height: controlDiameter)
                     .contentShape(.circle)
             }
@@ -248,7 +281,7 @@ struct NowPlayingTransportControls: View {
                 player.togglePlayback()
             } label: {
                 Image(systemName: player.showsPauseButton ? "pause.fill" : "play.fill")
-                    .font(.system(size: isTablet ? 30 : (isPortrait ? (player.showsPauseButton ? 47 : 42) : 48), weight: .medium))
+                    .font(.system(size: isTablet ? 30 : (isPortrait ? (player.showsPauseButton ? 47.5 : 42) : 48), weight: .medium))
                     .contentTransition(accessibilityReduceMotion ? .identity : .symbolEffect(.replace))
                     .animation(accessibilityReduceMotion ? nil : .snappy(duration: 0.2), value: player.showsPauseButton)
                 .frame(width: controlDiameter, height: controlDiameter)
@@ -272,7 +305,7 @@ struct NowPlayingTransportControls: View {
                 Task { await player.next() }
             } label: {
                 Image(systemName: "forward.fill")
-                    .font(.system(size: isTablet ? 24 : (isPortrait ? 29 : 34), weight: .medium))
+                    .font(.system(size: isTablet ? 24 : (isPortrait ? 28.5 : 34), weight: .medium))
                     .frame(width: controlDiameter, height: controlDiameter)
                     .contentShape(.circle)
             }
@@ -299,7 +332,7 @@ struct NowPlayingTransportControls: View {
                 .accessibilityAddTraits(player.repeatMode == .off ? [] : .isSelected)
             }
         }
-        .padding(.horizontal, isPortrait ? 26 : 0)
+        .padding(.horizontal, isPortrait ? 27.25 : 0)
         .frame(height: isTablet ? 52 : NowPlayingPortraitLayout.transportHeight)
     }
 }

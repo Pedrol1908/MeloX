@@ -322,7 +322,7 @@
 "ui.settings.catalog.playback.keywords" = "高品质|无损|上一首|页面记忆|心动模式|启动播放|交叉淡化";
 "ui.settings.catalog.player_appearance.title" = "播放器界面";
 "ui.settings.catalog.player_appearance.subtitle" = "背景、封面反馈与屏幕常亮";
-"ui.settings.catalog.player_appearance.keywords" = "模糊|色彩|饱和度|暂停|自动锁屏";
+"ui.settings.catalog.player_appearance.keywords" = "模糊|色彩|饱和度|暂停|自动锁屏|杜比|全景声|Dolby Atmos|音质标识|装饰";
 "ui.settings.catalog.lyrics.title" = "歌词";
 "ui.settings.catalog.lyrics.subtitle" = "Apple Music 方案、演奏段、排版、逐字与交互";
 "ui.settings.catalog.lyrics.keywords" = "Apple Music|EVA|文字 PV|字体|YRC|LRC|前奏|间奏|三点|罗马音|翻译|伪逐字|辉光|刷新率";
@@ -470,6 +470,9 @@
 "ui.settings.player_appearance.audio_response" = "随音乐响应";
 "ui.settings.player_appearance.blur" = "背景模糊";
 "ui.settings.player_appearance.shrink_paused_artwork" = "暂停时缩小封面";
+"ui.settings.player_appearance.atmos_badge" = "Dolby Atmos 装饰标识";
+"ui.settings.player_appearance.atmos_badge.detail" = "开启后，播放页和歌词页的进度条下方会显示 Dolby Atmos 标识。它仅用于装饰，不会启用杜比全景声或改变音质。轻点标识可查看实际音质。";
+"ui.player.source_quality" = "实际音质为%@";
 "ui.settings.player_appearance.background.section" = "背景与封面";
 "ui.settings.player_appearance.screen_awake" = "屏幕常亮";
 "ui.settings.player_appearance.screen.section" = "屏幕";

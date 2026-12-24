@@ -158,7 +158,9 @@ session.write_text(s[:a] + body + s[b:] + """
 extension PlayerStore {
     func setPreviewPlaying(_ playing: Bool) {
         isPlaying = playing
+        reanchorPlaybackTimeline(to: progress, rate: playing ? 1 : 0)
         repeatMode = .all
+        updateQueueModeIndicator()
         effectivePlaybackQuality = .lossless
     }
 
@@ -277,7 +279,7 @@ launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/melox
 echo "$launch"
 pid=$(echo "$launch"|awk '{print $2}')
 for i in {1..480}; do
-    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud artwork paused scrub original queue playlist suggestions results; do
+    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud artwork atmos-player paused atmos-lyrics scrub original atmos-settings queue playlist suggestions results; do
         if [[ ! -e "$docs/$name.done" ]] && grep -qs "^Capture $name$" "$docs/report.txt"; then
             xcrun simctl io "$device" screenshot "build/probe/$name.png"
             if [[ "$name" == library || "$name" == favorites || "$name" == suggestions ]]; then
@@ -355,7 +357,9 @@ import os, re
 r = Path("build/probe/report.txt").read_text()
 screens = ("library", "library-light", "pins", "recent", "favorites-light", "playlists", "albums",
            "favorites-gradient", "favorites-collage", "favorites-photo", "cover-settings", "search-tab",
-           "favorites-many", "favorites-nested", "cloud", "artwork", "paused", "queue", "scrub", "original")
+           "favorites-many", "favorites-nested", "cloud", "artwork", "paused", "queue", "scrub", "original",
+           "atmos-player", "atmos-lyrics", "atmos-settings")
+assert "Decorative badge default, persistence and reset checked" in r
 assert "Default, customized and reset navigation checked" in r
 assert "Favorites navigation OK" in r
 # An artwork-derived palette may override the system appearance in both captures.

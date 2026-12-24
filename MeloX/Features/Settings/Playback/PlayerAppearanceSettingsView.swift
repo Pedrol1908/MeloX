@@ -88,6 +88,15 @@ struct PlayerAppearanceSettingsView: View {
             }
 
             Section {
+                Toggle(
+                    "ui.settings.player_appearance.atmos_badge",
+                    isOn: $settings.decorativeAtmosBadge
+                )
+            } footer: {
+                Text("ui.settings.player_appearance.atmos_badge.detail")
+            }
+
+            Section {
                 Picker(
                     "ui.settings.player_appearance.screen_awake",
                     selection: $settings.playerScreenAwakeMode

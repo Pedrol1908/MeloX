@@ -322,7 +322,7 @@
 "ui.settings.catalog.playback.keywords" = "high quality|lossless|previous|page memory|Heart Mode|launch playback|crossfade";
 "ui.settings.catalog.player_appearance.title" = "Player Appearance";
 "ui.settings.catalog.player_appearance.subtitle" = "Background, artwork feedback, and keeping the screen awake";
-"ui.settings.catalog.player_appearance.keywords" = "blur|color|saturation|pause|auto-lock";
+"ui.settings.catalog.player_appearance.keywords" = "blur|color|saturation|pause|auto-lock|Dolby Atmos|quality badge|decoration";
 "ui.settings.catalog.lyrics.title" = "Lyrics";
 "ui.settings.catalog.lyrics.subtitle" = "Apple Music style, instrumental sections, layout, word timing, and interactions";
 "ui.settings.catalog.lyrics.keywords" = "Apple Music|EVA|Text PV|font|YRC|LRC|intro|interlude|dots|romanization|translation|estimated word timing|glow|refresh rate";
@@ -470,6 +470,9 @@
 "ui.settings.player_appearance.audio_response" = "Respond to Music";
 "ui.settings.player_appearance.blur" = "Background Blur";
 "ui.settings.player_appearance.shrink_paused_artwork" = "Shrink Artwork When Paused";
+"ui.settings.player_appearance.atmos_badge" = "Decorative Dolby Atmos Badge";
+"ui.settings.player_appearance.atmos_badge.detail" = "Show a Dolby Atmos badge below the progress bar in Now Playing and Lyrics. This is a visual effect only. It leaves the audio unchanged. Tap the badge to see playback quality.";
+"ui.player.source_quality" = "Playing in %@";
 "ui.settings.player_appearance.background.section" = "Background & Artwork";
 "ui.settings.player_appearance.screen_awake" = "Keep Screen Awake";
 "ui.settings.player_appearance.screen.section" = "Screen";

@@ -38,6 +38,8 @@ struct ListeningPreviewProbe: View {
                 ContentView(initialTab: .search)
             case 11: NowPlayingView(initialPage: .artwork)
             case 12: ContentView(initialTab: .libraryCloud)
+            case 13:
+                NavigationStack { PlayerAppearanceSettingsView() }
             default: Color.black
             }
         }
@@ -56,18 +58,32 @@ struct ListeningPreviewProbe: View {
         settings.shrinksPausedArtwork = true
         // The simulator has no system volume output. Use the app's own volume slider.
         settings.playerVolumeControlMode = .independent
+        checkBadgePreference()
         player.setPreviewPlaying(true)
         screen = 11
         await capture("artwork")
+        let originalQuality = settings.quality
+        let cellularQuality = settings.cellularQuality
+        settings.decorativeAtmosBadge = true
+        await capture("atmos-player")
         player.setPreviewPlaying(false)
         await capture("paused")
         player.setPreviewPlaying(true)
         screen = 1
+        await capture("atmos-lyrics")
+        player.setPreviewPlaying(true)
+        precondition(player.effectivePlaybackQuality == .lossless && !player.hasAtmosSource)
+        precondition(settings.quality == originalQuality && settings.cellularQuality == cellularQuality)
+        settings.decorativeAtmosBadge = false
         await capture("scrub")
         settings.lyricsTranslationEnabled = false
         await capture("original")
         settings.lyricsTranslationEnabled = true
         player.setPreviewPlaying(false)
+        settings.decorativeAtmosBadge = true
+        screen = 13
+        await capture("atmos-settings")
+        settings.decorativeAtmosBadge = false
         log("Progress before release \(player.progress)")
         player.installPreviewQueue()
         screen = 2
@@ -115,6 +131,20 @@ struct ListeningPreviewProbe: View {
         await checkStallRecovery()
         await checkSuggestion()
         log("DONE")
+    }
+
+    private func checkBadgePreference() {
+        let name = UUID().uuidString
+        let scratch = UserDefaults(suiteName: name)!
+        defer { scratch.removePersistentDomain(forName: name) }
+        let preferences = AppSettings(defaults: scratch)
+        precondition(!preferences.decorativeAtmosBadge)
+        preferences.decorativeAtmosBadge = true
+        let restored = AppSettings(defaults: scratch)
+        precondition(restored.decorativeAtmosBadge)
+        restored.resetPlayerSettings()
+        precondition(!AppSettings(defaults: scratch).decorativeAtmosBadge)
+        log("Decorative badge default, persistence and reset checked")
     }
 
     private func checkLibrary() async {

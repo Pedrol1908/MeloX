@@ -104,13 +104,13 @@ struct NowPlayingTrackInfo: View {
             VStack(alignment: .leading, spacing: compact ? 0 : 1) {
                 HStack(spacing: 6) {
                     FadingTrackText(text: song.markedTitle)
-                        .font(compact ? .headline.bold() : .title3.bold())
+                        .font((compact ? Font.headline : .title3).weight(.heavy))
                     HeartModeNowPlayingBadge()
                     ListenTogetherNowPlayingBadge()
                 }
 
                 FadingTrackText(text: Text(verbatim: song.artistText))
-                    .font((compact ? Font.subheadline : .title3).weight(.medium))
+                    .font((compact ? Font.subheadline : .title3).weight(.semibold))
                     .foregroundStyle(.white.opacity(0.64))
             }
             .frame(maxWidth: .infinity, alignment: .leading)

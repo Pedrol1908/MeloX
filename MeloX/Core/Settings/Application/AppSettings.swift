@@ -182,6 +182,7 @@ final class AppSettings {
         static let playerBackgroundBlur = "playerBackgroundBlur"
         static let playerBackgroundSaturation = "playerBackgroundSaturation"
         static let shrinksPausedArtwork = "shrinksPausedArtwork"
+        static let decorativeAtmosBadge = "player.decorativeAtmosBadge"
         static let lyricsStyle = "lyricsStyle"
         static let appleMusicLyricsInterfaceAutoHideDelay =
             "appleMusicLyricsInterfaceAutoHideDelay"
@@ -680,6 +681,10 @@ final class AppSettings {
 
     var shrinksPausedArtwork: Bool {
         didSet { defaults.set(shrinksPausedArtwork, forKey: Key.shrinksPausedArtwork) }
+    }
+
+    var decorativeAtmosBadge: Bool {
+        didSet { defaults.set(decorativeAtmosBadge, forKey: Key.decorativeAtmosBadge) }
     }
 
     var usesMelismaRenderer: Bool {
@@ -1378,6 +1383,7 @@ final class AppSettings {
             forKey: Key.playerBackgroundSaturation
         ) as? Double ?? Self.defaultPlayerBackgroundSaturation
         shrinksPausedArtwork = defaults.object(forKey: Key.shrinksPausedArtwork) as? Bool ?? true
+        decorativeAtmosBadge = defaults.bool(forKey: Key.decorativeAtmosBadge)
         usesMelismaRenderer = defaults.object(forKey: "lyrics.useMelisma") as? Bool ?? true
         let storedLyricsStyle = defaults.string(forKey: Key.lyricsStyle) ?? ""
         switch storedLyricsStyle {
@@ -1854,6 +1860,7 @@ final class AppSettings {
         playerBackgroundSaturation =
             Self.defaultPlayerBackgroundSaturation
         shrinksPausedArtwork = true
+        decorativeAtmosBadge = false
         usesMelismaRenderer = true
         lyricsStyle = .appleMusic
         lyricsInterlude.reset()
