@@ -7,21 +7,38 @@ struct NowPlayingProgressControl: View {
     @Environment(PlayerStore.self) private var player
 
     let song: Song
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let editing = scrub.isEditing
+        let position = scrub.position(for: player)
+        let edge = editing ? -8.25 : 0.0
         VStack(spacing: 0) {
             Slider(
                 value: scrub.binding(for: player, maximum: progressMaximum),
                 in: 0...progressMaximum,
                 onEditingChanged: { scrub.editing($0, player: player) }
             )
+            // Keep native gesture cancellation, VoiceOver and keyboard seeking.
+            // Draw one clipped track so the system's expanding track cannot show through.
             .sliderThumbVisibility(.hidden)
-            .tint(.white)
-            .opacity(0.6)
+            .mask { Color.clear }
             .frame(height: 36)
-            .background {
-                Capsule().fill(.white.opacity(0.16)).frame(height: 7)
-                    .allowsHitTesting(false)
+            .contentShape(.rect)
+            .overlay {
+                GeometryReader { proxy in
+                    let fraction = min(max(position / progressMaximum, 0), 1)
+                    HStack(spacing: 0) {
+                        Color.white.opacity(editing ? 1 : 0.60)
+                            .frame(width: proxy.size.width * fraction)
+                        Color.white.opacity(editing ? 0.26 : 0.24)
+                    }
+                    .clipShape(Capsule())
+                }
+                .frame(height: editing ? 16.67 : 7)
+                .padding(.horizontal, edge)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
             .accessibilityLabel("ui.player.progress")
             .accessibilityValue(
@@ -33,18 +50,22 @@ struct NowPlayingProgressControl: View {
             )
 
             HStack {
-                Text(formatTime(scrub.position(for: player)))
+                Text(formatTime(position))
 
                 Spacer()
 
-                Text("−\(formatTime(max(progressMaximum - scrub.position(for: player), 0)))")
+                Text("−\(formatTime(max(progressMaximum - position, 0)))")
             }
+            .foregroundStyle(.white.opacity(editing ? 1 : 0.44))
+            .padding(.horizontal, edge)
+            .offset(y: editing ? 3.5 : 0)
             .overlay {
                 Group {
                     if player.isAutoMixTransitioning {
                         NowPlayingAutoMixStatus()
                     } else {
                         NowPlayingQualityMenu()
+                            .scaleEffect(editing ? 1.05 : 1)
                     }
                 }
                 .animation(
@@ -53,11 +74,11 @@ struct NowPlayingProgressControl: View {
                 )
             }
             .font(.system(size: 12, weight: .heavy).monospacedDigit())
-            .foregroundStyle(.white.opacity(0.44))
             .frame(height: 16)
             .offset(y: -5)
         }
         .frame(height: NowPlayingPortraitLayout.progressHeight)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.16), value: editing)
         .onDisappear { scrub.cancel() }
     }
 
@@ -212,10 +233,9 @@ private struct NowPlayingAtmosBadge: View {
                 UnevenRoundedRectangle(topLeadingRadius: 5, bottomLeadingRadius: 5, style: .circular)
                     .frame(width: 6.25, height: 10)
             }
-            Text(verbatim: "Dolby")
-                .font(.system(size: 13.5, weight: .bold))
-            Text(verbatim: "Atmos")
-                .font(.system(size: 13.5, weight: .medium))
+            Text(verbatim: "Dolby Atmos")
+                .font(.system(size: 13.5, weight: .regular, design: .rounded))
+                .tracking(-0.12)
         }
         .fixedSize()
         .accessibilityHidden(true)

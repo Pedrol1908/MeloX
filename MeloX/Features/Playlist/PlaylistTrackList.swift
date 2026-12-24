@@ -6,12 +6,16 @@ struct PlaylistTrackList: View {
     let searchQuery: String
     let sourceID: Int
     let albumArtworkURL: URL?
+    var isAlbum = false
+    @Environment(\.musicCollectionDetailMetrics) private var metrics
     var onPlaySong: ((Song) async -> Void)?
     var onRemoveSong: ((Song) -> Void)?
     var downloadSelection: MusicCollectionDownloadCoordinator?
     var highlightedSongID: Int?
 
     var body: some View {
+        let numberedAlbum = isAlbum && !metrics.usesAdaptiveHeader
+        let showsArtwork = settings.showsCollectionTrackArtwork && !numberedAlbum
         let keywords = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let entries = tracks.enumerated().filter { keywords.isEmpty || musicCollectionTrackMatches($0.element, keywords: keywords) }
         let visibleTracks = keywords.isEmpty ? tracks : entries.map(\.element)
@@ -27,7 +31,8 @@ struct PlaylistTrackList: View {
                         tracks: visibleTracks,
                         sourceID: sourceID,
                         index: index,
-                        showsArtwork: settings.showsCollectionTrackArtwork,
+                        showsArtwork: showsArtwork,
+                        numberedAlbum: numberedAlbum,
                         albumArtworkURL: albumArtworkURL,
                         downloadSelection: downloadSelection,
                         onPlaySong: keywords.isEmpty ? onPlaySong : nil,
@@ -41,7 +46,7 @@ struct PlaylistTrackList: View {
                             .overlay(Color.primary.opacity(0.12))
                             .padding(
                                 .leading,
-                                (settings.showsCollectionTrackArtwork ? 80 : 72)
+                                (showsArtwork ? 80 : 52)
                                     + (isSelectingDownloads ? 36 : 0)
                             )
                             .padding(.trailing, 20)
@@ -62,6 +67,7 @@ struct PlaylistTrackRow: View {
     let sourceID: Int?
     let index: Int
     let showsArtwork: Bool
+    var numberedAlbum = false
     let albumArtworkURL: URL?
     let downloadSelection: MusicCollectionDownloadCoordinator?
     let onPlaySong: ((Song) async -> Void)?
@@ -115,22 +121,29 @@ struct PlaylistTrackRow: View {
                     }
 
                     if showsArtwork {
-                        ArtworkImage(url: song.album?.artworkURL(dimension: 160) ?? albumArtworkURL, cornerRadius: 5)
-                            .frame(width: 44, height: 44)
+                        ArtworkImage(url: song.album?.artworkURL(dimension: 160) ?? albumArtworkURL,
+                                     cornerRadius: 5, showsProgress: false)
+                            .frame(width: 48, height: 48)
+                            .overlay {
+                                if isCurrentSong && !isSelectingDownloads {
+                                    RoundedRectangle(cornerRadius: 5).fill(.black.opacity(0.43))
+                                    CollectionPlaybackBars().foregroundStyle(.white)
+                                }
+                            }
+                    } else {
+                        trackNumberOrPlaybackStatus
+                            .frame(width: 20)
                     }
-
-                    trackNumberOrPlaybackStatus
-                        .frame(width: showsArtwork ? 28 : 40)
 
                     VStack(alignment: .leading, spacing: 3) {
                         song.markedTitle
                             .font(.body.weight(.medium))
-                            .foregroundStyle(isCurrentSong ? Color.red : Color.primary)
+                            .foregroundStyle(.primary)
                             .lineLimit(1)
 
                         if !usesWideTrackColumns {
                             Text(song.artistText)
-                                .font(.subheadline)
+                                .font(.subheadline.weight(.medium))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
@@ -260,11 +273,19 @@ struct PlaylistTrackRow: View {
         }
         .padding(.leading, 20)
         .padding(.trailing, 8)
-        .padding(.vertical, showsArtwork ? 4 : 11)
-        .background(
-            isHighlighted ? Color.accentColor.opacity(0.16)
-                : isCurrentSong ? Color.primary.opacity(0.10) : .clear
-        )
+        .padding(.vertical, showsArtwork ? 4 : 9)
+        .frame(minHeight: showsArtwork ? 56 : 60)
+        .overlay(alignment: .leading) {
+            if numberedAlbum && !isSelectingDownloads && library.contains(song: song) {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 6)
+                    .accessibilityHidden(true)
+                    .allowsHitTesting(false)
+            }
+        }
+        .background(isHighlighted ? Color.accentColor.opacity(0.16) : .clear)
         .musicMatchedTransitionSource(for: .song(song))
         .accessibilityElement(children: .contain)
         .sheet(item: $presentedSheet) { sheet in
@@ -282,21 +303,15 @@ struct PlaylistTrackRow: View {
     @ViewBuilder
     private var trackNumberOrPlaybackStatus: some View {
         if isCurrentSong && !isSelectingDownloads {
-            Image(systemName: player.isLoading ? "circle.fill" : (player.isPlaying ? "waveform" : "pause.fill"))
-                .font(player.isLoading ? .system(size: 7) : .body.weight(.medium))
-                .foregroundStyle(.red)
-            .frame(width: showsArtwork ? 26 : 32, height: showsArtwork ? 26 : 32)
+            CollectionPlaybackBars()
+                .foregroundStyle(.primary)
         } else {
-            Text(
-                (index + 1).formatted(
-                    .number.locale(L10n.locale)
-                )
-            )
-                .font(showsArtwork ? .body.weight(.semibold) : .title3)
+            let number = numberedAlbum ? (song.trackNumber ?? 0) : 0
+            Text((number > 0 ? number : index + 1).formatted(.number.locale(L10n.locale)))
+                .font(.body.weight(.medium).monospacedDigit())
                 .foregroundStyle(.secondary)
-                .monospacedDigit()
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.65)
         }
     }
 
@@ -346,6 +361,40 @@ struct PlaylistTrackRow: View {
             Task { await onPlaySong(song) }
         } else {
             Task { await player.play(song, in: tracks, sourceID: sourceID) }
+        }
+    }
+}
+
+/// Only the visible playing row subscribes to the decoder's shared spectrum.
+private struct CollectionPlaybackBars: View {
+    @Environment(PlayerStore.self) private var player
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        Group {
+            if player.isPlaying && !reduceMotion && phase == .active {
+                TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { _ in
+                    let levels = player.currentAudioSpectrum
+                    bars([levels.high, levels.mid, levels.low, levels.overall * 0.78,
+                          (levels.mid + levels.high) * 0.42])
+                }
+                .onAppear { player.beginAudioSpectrumObservation() }
+                .onDisappear { player.endAudioSpectrumObservation() }
+            } else {
+                bars(player.isPlaying ? [0.36, 0.72, 1, 0.6, 0.32] : [0, 0, 0, 0, 0])
+            }
+        }
+        .frame(width: 16, height: 14)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func bars(_ levels: [Float]) -> some View {
+        HStack(spacing: 1.5) {
+            ForEach(levels.indices, id: \.self) { index in
+                Capsule().frame(width: 2, height: 3 + 11 * CGFloat(levels[index]))
+            }
         }
     }
 }

@@ -14,6 +14,7 @@ struct AlbumDetailContent: View {
     let onRetry: () -> Void
     let onRefresh: () async -> Void
     var highlightedSongID: Int?
+    var downloadAction: MusicCollectionDownloadAction?
 
     var body: some View {
         MusicCollectionDetailLayoutView(
@@ -30,7 +31,10 @@ struct AlbumDetailContent: View {
                 tracks: songs,
                 sourceID: album.id,
                 isSaved: isSubscribed,
-                onToggleSaved: onToggleSubscription
+                onToggleSaved: onToggleSubscription,
+                downloadAction: downloadAction,
+                isAlbum: true,
+                quality: albumQuality
             )
 
         } tracks: {
@@ -39,6 +43,7 @@ struct AlbumDetailContent: View {
                 searchQuery: searchQuery,
                 sourceID: album.id,
                 albumArtworkURL: album.artworkURL(dimension: 160),
+                isAlbum: true,
                 loadingTitle: L10n.string("ui.album.loading"),
                 isLoading: isLoading,
                 failureMessage: failureMessage,
@@ -46,19 +51,43 @@ struct AlbumDetailContent: View {
                 onRetry: onRetry,
                 highlightedSongID: highlightedSongID
             )
+            if !songs.isEmpty {
+                VStack(alignment: .leading, spacing: 3) {
+                    if let date = releaseDate {
+                        Text(date, format: .dateTime.year().month().day())
+                    }
+                    Text(L10n.format("ui.common.song_count", songs.count))
+                }
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(20)
+            }
         }
         .foregroundStyle(.primary)
     }
 
+    private var releaseDate: Date? {
+        guard let time = album.publishTime, time > 0 else { return nil }
+        return Date(timeIntervalSince1970: time / 1_000)
+    }
+
+    private var albumQuality: MusicQuality? {
+        guard !songs.isEmpty, songs.count >= (album.size ?? 0) else { return nil }
+        if songs.allSatisfy({ $0.audioAvailability.hiResolution != nil }) { return .hiResolution }
+        if songs.allSatisfy({ $0.audioAvailability.lossless != nil || $0.audioAvailability.hiResolution != nil }) {
+            return .lossless
+        }
+        return nil
+    }
+
     private var metadataText: String {
-        var components = [album.type?.nonemptyAlbumMetadata ?? L10n.string("ui.common.album")]
-        if let publishTime = album.publishTime {
-            let date = Date(timeIntervalSince1970: publishTime / 1_000)
-            let year = Calendar.current.component(.year, from: date)
+        var components = [album.genre?.nonemptyAlbumMetadata
+                          ?? album.type?.nonemptyAlbumMetadata ?? L10n.string("ui.common.album")]
+        if let releaseDate {
+            let year = Calendar.current.component(.year, from: releaseDate)
             components.append(L10n.format("ui.common.year", year))
         }
-        let count = songs.isEmpty ? (album.size ?? 0) : songs.count
-        components.append(L10n.format("ui.common.song_count", count))
         return L10n.joined(
             components,
             separatorKey: "ui.common.metadata_separator"

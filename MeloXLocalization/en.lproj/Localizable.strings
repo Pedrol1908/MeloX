@@ -371,7 +371,7 @@
 "ui.settings.catalog.reset.keywords" = "restore default player settings|reset|restore|player|lyrics|equalizer|AutoMix";
 
 "ui.settings.general.theme.picker" = "Theme";
-"ui.settings.general.collection_track_artwork" = "Show Song Artwork in Playlists and Albums";
+"ui.settings.general.collection_track_artwork" = "Show Song Artwork in Playlists and Favorites";
 "ui.favorites.cover.title" = "Favorite Songs Cover";
 "ui.favorites.cover.playlist" = "NetEase Cover";
 "ui.favorites.cover.playlist.detail" = "Use the NetEase playlist cover, or the latest song artwork if unavailable.";
@@ -1325,6 +1325,7 @@
 "ui.song.wiki.section.similar_songs" = "Similar Songs";
 "ui.song.wiki.section.related_playlists" = "Related Playlists";
 "ui.song.wiki.contribute" = "Contribute to the Encyclopedia";
+"ui.album.hi_res_lossless" = "Hi-Res Lossless";
 "ui.album.loading" = "Loading Album";
 "ui.album.search_prompt" = "Search This Album";
 "ui.album.operation_failed" = "Album Operation Failed";

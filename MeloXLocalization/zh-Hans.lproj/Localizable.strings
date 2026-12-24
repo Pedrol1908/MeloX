@@ -371,7 +371,7 @@
 "ui.settings.catalog.reset.keywords" = "恢复播放器默认设置|重置|还原|播放器|歌词|均衡器|自动混音";
 
 "ui.settings.general.theme.picker" = "主题";
-"ui.settings.general.collection_track_artwork" = "在歌单和专辑中显示歌曲封面";
+"ui.settings.general.collection_track_artwork" = "在歌单和收藏歌曲中显示歌曲封面";
 "ui.favorites.cover.title" = "收藏歌曲封面";
 "ui.favorites.cover.playlist" = "网易云原封面";
 "ui.favorites.cover.playlist.detail" = "使用“我喜欢的音乐”封面，缺失时用最近收藏的歌曲封面。";
@@ -1325,6 +1325,7 @@
 "ui.song.wiki.section.similar_songs" = "相似歌曲";
 "ui.song.wiki.section.related_playlists" = "相关歌单";
 "ui.song.wiki.contribute" = "参与百科共建";
+"ui.album.hi_res_lossless" = "高解析度无损";
 "ui.album.loading" = "正在载入专辑";
 "ui.album.search_prompt" = "在专辑中搜索";
 "ui.album.operation_failed" = "专辑操作失败";

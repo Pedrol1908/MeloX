@@ -21,6 +21,7 @@ struct PlaylistDetailContent: View {
     var onPlaySong: ((Song) async -> Void)?
     var onRemoveSong: ((Song) -> Void)?
     var highlightedSongID: Int?
+    var downloadAction: MusicCollectionDownloadAction?
 
     @Environment(LibraryStore.self) private var library
     private var usesToplistLayout: Bool {
@@ -61,7 +62,8 @@ struct PlaylistDetailContent: View {
                     onToggleSaved: {
                         library.toggle(playlist: playlist)
                     },
-                    onPlayAll: onPlayAll
+                    onPlayAll: onPlayAll,
+                    downloadAction: downloadAction
                 )
             }
 
@@ -86,6 +88,12 @@ struct PlaylistDetailContent: View {
                 onRemoveSong: onRemoveSong,
                 highlightedSongID: highlightedSongID
             )
+            if !usesToplistLayout && !isLoading && failureMessage == nil {
+                Text(standardMetadata)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 16)
+            }
         }
         .foregroundStyle(.primary)
     }
@@ -107,6 +115,7 @@ struct MusicCollectionTrackContent: View {
     let searchQuery: String
     let sourceID: Int
     var albumArtworkURL: URL? = nil
+    var isAlbum = false
     let loadingTitle: String
     let isLoading: Bool
     let failureMessage: String?
@@ -141,6 +150,7 @@ struct MusicCollectionTrackContent: View {
                         searchQuery: searchQuery,
                         sourceID: sourceID,
                         albumArtworkURL: albumArtworkURL,
+                        isAlbum: isAlbum,
                         onPlaySong: onPlaySong,
                         onRemoveSong: onRemoveSong,
                         downloadSelection: downloadSelection,
@@ -177,6 +187,9 @@ struct StandardMusicCollectionDetailHero: View {
     var isPreparingPlayback = false
     let onToggleSaved: () -> Void
     var onPlayAll: ((Bool) async -> Void)? = nil
+    var downloadAction: MusicCollectionDownloadAction?
+    var isAlbum = false
+    var quality: MusicQuality?
 
     @ViewBuilder
     var body: some View {
@@ -200,17 +213,31 @@ struct StandardMusicCollectionDetailHero: View {
     }
 
     private var standardHero: some View {
-        MusicCollectionPhoneHeader(title: title, subtitle: subtitle, metadataText: metadataText) {
-            ArtworkImage(url: artworkURL, cornerRadius: 12)
-        } actions: {
-            MusicCollectionPrimaryActions(
-                tracks: tracks,
-                sourceID: sourceID,
-                isSaved: isSaved,
-                isPreparingPlayback: isPreparingPlayback,
-                onToggleSaved: onToggleSaved,
-                onPlayAll: onPlayAll
-            )
+        VStack(spacing: 0) {
+            MusicCollectionPhoneHeader(
+                title: title, subtitle: subtitle, metadataText: isAlbum ? metadataText : "", quality: quality
+            ) {
+                ArtworkImage(url: artworkURL, cornerRadius: 10, showsProgress: false)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10).strokeBorder(.primary.opacity(0.12), lineWidth: 0.5)
+                    }
+            } actions: {
+                MusicCollectionPrimaryActions(
+                    tracks: tracks,
+                    sourceID: sourceID,
+                    isSaved: isSaved,
+                    isPreparingPlayback: isPreparingPlayback,
+                    onToggleSaved: onToggleSaved,
+                    onPlayAll: onPlayAll,
+                    downloadAction: downloadAction
+                )
+            }
+
+            if isAlbum, let descriptionText {
+                ExpandablePlaylistDescription(description: descriptionText, previewLines: 2)
+                    .padding(.bottom, 16)
+            }
+            Divider().overlay(Color.primary.opacity(0.10)).padding(.horizontal, 20)
         }
     }
 }
@@ -220,6 +247,7 @@ struct MusicCollectionPhoneHeader<Artwork: View, Actions: View>: View {
     let title: String
     let subtitle: String
     let metadataText: String
+    var quality: MusicQuality?
     @ViewBuilder let artwork: () -> Artwork
     @ViewBuilder let actions: () -> Actions
 
@@ -227,34 +255,47 @@ struct MusicCollectionPhoneHeader<Artwork: View, Actions: View>: View {
         VStack(spacing: 0) {
             artwork()
                 .containerRelativeFrame(.horizontal) { width, _ in
-                    compact ? min(width * 0.61, 268) : min(width * 0.68, 300)
+                    compact ? min(width * 0.61, 268) : min(width * 0.695, 320)
                 }
                 .shadow(color: .black.opacity(0.18), radius: 18, y: 10)
 
             Text(title)
-                .font(.title2.weight(.bold))
+                .font(.title2.weight(compact ? .bold : .heavy))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
-                .padding(.top, compact ? 17 : 24)
+                .padding(.top, compact ? 17 : 22)
                 .padding(.horizontal, 24)
 
             Text(subtitle)
-                .font(compact ? .body.weight(.medium) : .title3)
+                .font(compact ? .body.weight(.medium) : .title3.weight(.medium))
                 .lineLimit(1)
-                .padding(.top, compact ? 3 : 8)
+                .padding(.top, 3)
+                .padding(.horizontal, 20)
 
-            Text(metadataText)
-                .font(compact ? .footnote.weight(.medium) : .subheadline.weight(.medium))
+            if !metadataText.isEmpty || quality != nil {
+                HStack(spacing: 4) {
+                    if !metadataText.isEmpty { Text(metadataText) }
+                    if let quality {
+                        if !metadataText.isEmpty { Text("·") }
+                        Image(systemName: "waveform").accessibilityHidden(true)
+                        Text(quality == .hiResolution
+                             ? L10n.string("ui.album.hi_res_lossless") : quality.title)
+                    }
+                }
+                .font(compact ? .footnote.weight(.medium) : .caption.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .padding(.top, compact ? 3 : 7)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, 20)
+                .padding(.top, 3)
+            }
 
             actions()
-                .padding(.top, 17)
+                .padding(.top, compact || !metadataText.isEmpty ? 17 : 15)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, compact ? 14 : 26)
-        .padding(.bottom, compact ? 13 : 22)
+        .padding(.top, compact ? 14 : 30)
+        .padding(.bottom, compact ? 13 : (metadataText.isEmpty ? 23 : 15))
     }
 }
 
@@ -373,6 +414,7 @@ struct MusicCollectionPrimaryActions: View {
     let isPreparingPlayback: Bool
     let onToggleSaved: () -> Void
     let onPlayAll: ((Bool) async -> Void)?
+    var downloadAction: MusicCollectionDownloadAction?
 
     @Environment(PlayerStore.self) private var player
 
@@ -390,18 +432,22 @@ struct MusicCollectionPrimaryActions: View {
                 }
             }
         ) {
-            Button(action: onToggleSaved) {
-                Image(
-                    systemName: isSaved ? "checkmark" : "plus"
+            if let downloadAction {
+                downloadAction
+            } else {
+                Button(action: onToggleSaved) {
+                    Image(
+                        systemName: isSaved ? "checkmark" : "plus"
+                    )
+                    .font(.title2.weight(.semibold))
+                    .frame(width: 30, height: 30)
+                }
+                .accessibilityLabel(
+                    isSaved
+                        ? L10n.string("ui.common.unfavorite")
+                        : L10n.string("ui.common.favorite")
                 )
-                .font(.title2.weight(.semibold))
-                .frame(width: 30, height: 30)
             }
-            .accessibilityLabel(
-                isSaved
-                    ? L10n.string("ui.common.unfavorite")
-                    : L10n.string("ui.common.favorite")
-            )
         }
     }
 }
@@ -415,9 +461,53 @@ struct MusicCollectionActionBar<Trailing: View>: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.musicCollectionDetailMetrics) private var detailMetrics
 
+    @Environment(\.musicCollectionButtonInk) private var buttonInk
+
     var body: some View {
-        GlassEffectContainer(spacing: detailMetrics.usesAdaptiveHeader ? 10 : 14) {
-            HStack(spacing: detailMetrics.usesAdaptiveHeader ? 10 : 14) {
+        if detailMetrics.usesAdaptiveHeader {
+            tabletControls
+        } else {
+            HStack(spacing: 14) {
+                Button { play(true) } label: {
+                    Image(systemName: "shuffle")
+                        .font(.system(size: 21, weight: .semibold))
+                        .frame(width: 48, height: 48)
+                        .contentShape(.circle)
+                }
+                .background(.primary.opacity(0.11), in: .circle)
+                .accessibilityLabel("ui.player.shuffle")
+                .disabled(isEmpty || isPreparingPlayback)
+
+                Button { play(false) } label: {
+                    HStack(spacing: 6) {
+                        if isPreparingPlayback {
+                            ProgressView().controlSize(.small).tint(buttonInk ?? primaryActionForeground)
+                        } else {
+                            Image(systemName: "play.fill")
+                        }
+                        Text("ui.common.play").lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    .font(.body.weight(.bold))
+                    .frame(maxWidth: 160, minHeight: 48)
+                    .foregroundStyle(buttonInk ?? primaryActionForeground)
+                    .background(primaryActionBackground, in: .capsule)
+                    .contentShape(.capsule)
+                }
+                .disabled(isEmpty || isPreparingPlayback)
+                .accessibilityIdentifier("collection-play-all")
+
+                trailing()
+                    .frame(width: 48, height: 48)
+                    .background(.primary.opacity(0.11), in: .circle)
+            }
+            .padding(.horizontal, 14)
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var tabletControls: some View {
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
                 Button {
                     play(true)
                 } label: {
@@ -427,7 +517,7 @@ struct MusicCollectionActionBar<Trailing: View>: View {
                 }
                 .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
-                .controlSize(detailMetrics.usesAdaptiveHeader ? .regular : .large)
+                .controlSize(.regular)
                 .disabled(isEmpty || isPreparingPlayback)
                 .accessibilityLabel("ui.player.shuffle")
 
@@ -444,12 +534,12 @@ struct MusicCollectionActionBar<Trailing: View>: View {
                             Label("ui.common.play", systemImage: "play.fill")
                         }
                     }
-                    .font(detailMetrics.usesAdaptiveHeader ? .body.weight(.semibold) : .title3.weight(.bold))
-                    .frame(minWidth: detailMetrics.usesAdaptiveHeader ? 76 : 116, minHeight: 30)
+                    .font(.body.weight(.semibold))
+                    .frame(minWidth: 76, minHeight: 30)
                 }
                 .buttonStyle(.glassProminent)
                 .buttonBorderShape(.capsule)
-                .controlSize(detailMetrics.usesAdaptiveHeader ? .regular : .large)
+                .controlSize(.regular)
                 .tint(primaryActionBackground)
                 .foregroundStyle(primaryActionForeground)
                 .disabled(isEmpty || isPreparingPlayback)
@@ -457,7 +547,7 @@ struct MusicCollectionActionBar<Trailing: View>: View {
                 trailing()
                     .buttonStyle(.glass)
                     .buttonBorderShape(.circle)
-                    .controlSize(detailMetrics.usesAdaptiveHeader ? .regular : .large)
+                    .controlSize(.regular)
             }
         }
     }
@@ -476,6 +566,7 @@ struct MusicCollectionActionBar<Trailing: View>: View {
 struct ExpandablePlaylistDescription: View {
     let description: String
     var horizontalPadding: CGFloat = 20
+    var previewLines = 3
 
     @State private var isExpanded = false
 
@@ -491,7 +582,7 @@ struct ExpandablePlaylistDescription: View {
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.leading)
-                .lineLimit(isExpanded ? nil : 3)
+                .lineLimit(isExpanded ? nil : previewLines)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.plain)

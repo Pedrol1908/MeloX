@@ -5,6 +5,7 @@ import SwiftUI
 final class PlaybackScrub {
     private var songID: Int?
     private(set) var preview: TimeInterval?
+    var isEditing: Bool { songID != nil }
 
     func position(for player: PlayerStore) -> TimeInterval {
         if songID == player.currentSong?.id, let preview { return preview }

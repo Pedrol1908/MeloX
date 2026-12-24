@@ -117,3 +117,31 @@ struct MusicCollectionDownloadSelectionToolbar: ToolbarContent {
             )
     }
 }
+
+/// The round download control uses the same quality choices and coordinator as More.
+struct MusicCollectionDownloadAction: View {
+    let coordinator: MusicCollectionDownloadCoordinator
+    let remaining: Int
+    let download: (MusicQuality) -> Void
+
+    var body: some View {
+        Menu {
+            MusicCollectionDownloadMenuContent(
+                coordinator: coordinator,
+                downloadableSongCount: remaining,
+                onDownloadAll: download
+            )
+        } label: {
+            if coordinator.isPreparing {
+                ProgressView()
+            } else {
+                Image(systemName: "arrow.down")
+                    .font(.system(size: 21, weight: .semibold))
+                    .frame(width: 48, height: 48)
+                    .contentShape(.circle)
+            }
+        }
+        .accessibilityLabel(L10n.format("ui.downloads.download_all_count", remaining))
+        .disabled(remaining == 0 || coordinator.isPreparing || coordinator.isSelecting)
+    }
+}

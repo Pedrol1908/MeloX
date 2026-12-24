@@ -138,6 +138,7 @@ nonisolated struct Album: Codable, Hashable, Identifiable {
     let publishTime: Double?
     let size: Int?
     let type: String?
+    let genre: String?
     var mark: Int?
     let albumDescription: String?
     var libraryAddedAt: Double?
@@ -161,7 +162,7 @@ nonisolated struct Album: Codable, Hashable, Identifiable {
     enum CodingKeys: String, CodingKey {
         case id, name, picUrl, blurPicUrl, artists, artist
         case pic, picStr = "pic_str", picId, picIdStr = "picId_str"
-        case publishTime, size, type, description, mark, subTime, subscribedTime
+        case publishTime, size, type, genre, description, mark, subTime, subscribedTime
     }
 
     init(
@@ -173,6 +174,7 @@ nonisolated struct Album: Codable, Hashable, Identifiable {
         publishTime: Double? = nil,
         size: Int? = nil,
         type: String? = nil,
+        genre: String? = nil,
         albumDescription: String? = nil
     ) {
         self.id = id
@@ -183,6 +185,7 @@ nonisolated struct Album: Codable, Hashable, Identifiable {
         self.publishTime = publishTime
         self.size = size
         self.type = type
+        self.genre = genre
         self.albumDescription = albumDescription
     }
 
@@ -204,6 +207,7 @@ nonisolated struct Album: Codable, Hashable, Identifiable {
         publishTime = try container.decodeIfPresent(Double.self, forKey: .publishTime)
         size = try container.decodeIfPresent(Int.self, forKey: .size)
         type = try container.decodeIfPresent(String.self, forKey: .type)
+        genre = try? container.decode(String.self, forKey: .genre)
         mark = try container.decodeIfPresent(Int.self, forKey: .mark)
         libraryAddedAt = (try? container.decode(Double.self, forKey: .subTime))
             ?? (try? container.decode(Double.self, forKey: .subscribedTime))
@@ -220,6 +224,7 @@ nonisolated struct Album: Codable, Hashable, Identifiable {
         try container.encodeIfPresent(publishTime, forKey: .publishTime)
         try container.encodeIfPresent(size, forKey: .size)
         try container.encodeIfPresent(type, forKey: .type)
+        try container.encodeIfPresent(genre, forKey: .genre)
         try container.encodeIfPresent(mark, forKey: .mark)
         try container.encodeIfPresent(libraryAddedAt, forKey: .subTime)
         try container.encodeIfPresent(albumDescription, forKey: .description)

@@ -59,7 +59,12 @@ struct AlbumDetailView: View {
                 onToggleSubscription: toggleSubscription,
                 onRetry: { reloadToken += 1 },
                 onRefresh: { await load() },
-                highlightedSongID: trackLocator.highlightedSongID
+                highlightedSongID: trackLocator.highlightedSongID,
+                downloadAction: downloadsEnabled ? MusicCollectionDownloadAction(
+                    coordinator: downloadCoordinator,
+                    remaining: downloadableSongIDs.count,
+                    download: startDownloadAll(quality:)
+                ) : nil
             )
             .task(id: trackLocator.request) {
                 await trackLocator.scroll(using: proxy, reduceMotion: accessibilityReduceMotion)
@@ -194,7 +199,7 @@ struct AlbumDetailView: View {
     }
 
     private var interfaceColorScheme: ColorScheme {
-        resolvedPalette.colorScheme
+        return UIDevice.current.userInterfaceIdiom == .phone ? .dark : resolvedPalette.colorScheme
     }
 
     private var artworkTransitionAnimation: Animation? {
@@ -272,6 +277,14 @@ struct AlbumDetailView: View {
 
                     Divider()
                 }
+
+                Button(action: toggleSubscription) {
+                    Label(
+                        isSubscribed ? L10n.string("ui.common.unfavorite") : L10n.string("ui.common.favorite"),
+                        systemImage: isSubscribed ? "checkmark" : "plus"
+                    )
+                }
+                .disabled(isUpdatingSubscription || album == nil)
 
                 if let artist = displayedAlbum.artists.first {
                     NavigationLink(value: MusicRoute.artist(artist.id)) {

@@ -53,6 +53,7 @@ struct AlbumRouteContext: Hashable {
     let publishTime: Double?
     let size: Int?
     let type: String?
+    let genre: String?
     let albumDescription: String?
 
     init(_ album: Album) {
@@ -64,6 +65,7 @@ struct AlbumRouteContext: Hashable {
         publishTime = album.publishTime
         size = album.size
         type = album.type
+        genre = album.genre
         albumDescription = album.albumDescription
     }
 
@@ -77,6 +79,7 @@ struct AlbumRouteContext: Hashable {
             publishTime: publishTime,
             size: size,
             type: type,
+            genre: genre,
             albumDescription: albumDescription
         )
     }

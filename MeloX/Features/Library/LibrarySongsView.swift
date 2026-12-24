@@ -17,8 +17,9 @@ struct LibrarySongsView: View {
     @State private var searchPreparationID: UUID?
     @State private var isStartingHeartMode = false
     @State private var heartModeErrorMessage: String?
-    @State private var playbackRequest: UUID?
-    private var isPreparingPlayback: Bool { playbackRequest != nil }
+    // A row tap replaces the queue too, but never starts a header action.
+    @State private var playbackRequest: (id: UUID, fromHeader: Bool)?
+    private var isPreparingPlayback: Bool { playbackRequest?.fromHeader == true }
     @State private var searchRequestCount = 0
     @State private var needsSearchFocus = false
     @State private var playbackErrorMessage: String?
@@ -90,7 +91,7 @@ struct LibrarySongsView: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .alignmentGuide(.listRowSeparatorLeading) { _ in
-                        showsArtwork ? 80 : 72
+                        showsArtwork ? 80 : 52
                     }
                     .swipeActions(edge: .trailing) {
                         Button(role: .destructive) {
@@ -324,7 +325,7 @@ struct LibrarySongsView: View {
             })
         } actions: {
             MusicCollectionActionBar(
-                isPreparingPlayback: isPreparingPlayback && !player.isLoading,
+                isPreparingPlayback: isPreparingPlayback,
                 isEmpty: false,
                 play: { playDisplayedSongs(shuffled: $0) }
             ) {
@@ -485,12 +486,12 @@ struct LibrarySongsView: View {
 
     private func playDisplayedSongs(startingAt song: Song? = nil, shuffled: Bool = false) {
         let request = UUID()
-        playbackRequest = request
+        playbackRequest = (request, song == nil)
         playbackErrorMessage = nil
 
         Task { @MainActor in
-            guard request == playbackRequest else { return }
-            defer { if request == playbackRequest { playbackRequest = nil } }
+            guard request == playbackRequest?.id else { return }
+            defer { if request == playbackRequest?.id { playbackRequest = nil } }
             do {
                 try await player.playCollection(
                     ids: isSearching ? [] : library.favoriteSongIDs,
@@ -502,7 +503,7 @@ struct LibrarySongsView: View {
             } catch is CancellationError {
                 return
             } catch {
-                if request == playbackRequest { playbackErrorMessage = error.localizedDescription }
+                if request == playbackRequest?.id { playbackErrorMessage = error.localizedDescription }
             }
         }
     }

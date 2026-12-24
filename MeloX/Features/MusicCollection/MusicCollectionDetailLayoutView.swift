@@ -6,6 +6,8 @@ private struct MusicCollectionDetailMetricsKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
+    @Entry var musicCollectionButtonInk: Color? = nil
+
     var musicCollectionDetailMetrics: MusicCollectionDetailMetrics {
         get { self[MusicCollectionDetailMetricsKey.self] }
         set { self[MusicCollectionDetailMetricsKey.self] = newValue }
@@ -51,13 +53,33 @@ struct MusicCollectionDetailLayoutView<Header: View, Tracks: View>: View {
                 )
             }
             .environment(\.musicCollectionDetailMetrics, metrics)
+            .environment(\.musicCollectionButtonInk, metrics.usesAdaptiveHeader ? nil : palette.collectionColor)
         }
         .foregroundStyle(.primary)
     }
 
     @ViewBuilder
     private func backdrop(metrics: MusicCollectionDetailMetrics) -> some View {
-        MusicCollectionArtworkBackdrop(blurredArtworkImage: blurredBackdropImage, palette: palette)
+        if metrics.usesAdaptiveHeader || extendsPhoneHeaderUnderToolbar {
+            MusicCollectionArtworkBackdrop(blurredArtworkImage: blurredBackdropImage, palette: palette)
+        } else {
+            ZStack {
+                palette.collectionColor
+                if let blurredBackdropImage {
+                    GeometryReader { proxy in
+                        Image(decorative: blurredBackdropImage, scale: 1)
+                            .resizable().scaledToFill()
+                            .frame(width: proxy.size.width, height: proxy.size.height)
+                            .clipped()
+                            .opacity(0.12)
+                    }
+                }
+                LinearGradient(colors: [.black.opacity(0.06), .clear, .black.opacity(0.16)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
+        }
     }
 }
 

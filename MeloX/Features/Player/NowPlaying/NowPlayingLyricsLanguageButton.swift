@@ -61,16 +61,10 @@ struct NowPlayingLyricsLanguageButton: View {
                 .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(isHighlighted ? .black.opacity(0.58) : .white)
                 .frame(width: 38, height: 38)
-                .background {
-                    if isHighlighted {
-                        Circle().fill(.white.opacity(0.88))
-                    } else {
-                        Circle()
-                            .fill(.white.opacity(0.09))
-                            .glassEffect(.regular, in: .circle)
-                            .clipShape(.circle)
-                    }
-                }
+                .glassEffect(
+                    isHighlighted ? .regular.tint(.white.opacity(0.86)).interactive() : .regular.interactive(),
+                    in: .circle
+                )
                 .frame(width: 44, height: 44)
                 .contentShape(.circle)
         }

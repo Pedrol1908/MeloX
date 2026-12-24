@@ -41,6 +41,18 @@ struct ListeningPreviewProbe: View {
             case 12: ContentView(initialTab: .libraryCloud)
             case 13:
                 NavigationStack { PlayerAppearanceSettingsView() }
+            case 14:
+                NavigationStack(path: .constant([1])) {
+                    Color.clear.navigationDestination(for: Int.self) { _ in
+                        PlaylistDetailView(playlist: PlaylistRouteContext(Self.collectionPlaylist))
+                    }
+                }
+            case 15:
+                NavigationStack(path: .constant([1])) {
+                    Color.clear.navigationDestination(for: Int.self) { _ in
+                        AlbumDetailView(context: AlbumRouteContext(Self.collectionAlbum))
+                    }
+                }
             default: Color.black
             }
         }
@@ -72,6 +84,9 @@ struct ListeningPreviewProbe: View {
         player.setPreviewPlaying(true)
         screen = 1
         await capture("atmos-lyrics")
+        NotificationCenter.default.post(name: Notification.Name("PreviewDrag"), object: true)
+        await capture("dragging")
+        NotificationCenter.default.post(name: Notification.Name("PreviewDrag"), object: false)
         player.setPreviewPlaying(true)
         precondition(player.effectivePlaybackQuality == .lossless && !player.hasAtmosSource)
         precondition(settings.quality == originalQuality && settings.cellularQuality == cellularQuality)
@@ -103,6 +118,7 @@ struct ListeningPreviewProbe: View {
         player.clearPreviewPlaybackMode()
         if ProcessInfo.processInfo.environment["MELOX_LIBRARY_PREVIEW_ONLY"] == "true" {
             await checkInterruptionRecovery()
+            await checkCollectionPages()
             log("DONE")
             return
         }
@@ -143,7 +159,36 @@ struct ListeningPreviewProbe: View {
         await checkStallRecovery()
         await checkSuggestion()
         await checkInterruptionRecovery()
+        await checkCollectionPages()
         log("DONE")
+    }
+
+    static var collectionPlaylist: Playlist {
+        let sample = Song(id: 83, name: "夏日序曲", artists: [Artist(id: 900_000, name: "MeloX")],
+                          album: MeloXDesignPreview.songs[0].album, durationMS: 90_000)
+        let tracks = [sample] + MeloXDesignPreview.songs
+        return Playlist(id: 910_001, name: "午后漫游", coverURLString: MeloXDesignPreview.covers[1],
+                        trackCount: tracks.count, tracks: tracks, trackIDs: tracks.map { TrackReference(id: $0.id) })
+    }
+
+    static var collectionAlbum: Album {
+        Album(id: 910_002, name: "音乐时刻", picURL: MeloXDesignPreview.covers[2],
+              artists: [Artist(id: 900_000, name: "MeloX")], publishTime: 1_775_520_000_000,
+              size: MeloXDesignPreview.songs.count, type: "专辑", genre: "流行",
+              albumDescription: "从午后的轻快旋律到深夜的安静和声，六首歌记录一段城市里的漫步。")
+    }
+
+    private func checkCollectionPages() async {
+        let songs = Self.collectionPlaylist.tracks
+        await player.play(songs[0], in: songs)
+        precondition(player.currentSong?.id == 83)
+        screen = 14
+        await capture("playlist-playing")
+        log("Playing row spectrum \(player.currentAudioSpectrum.overall), decoder \(player.previewDecoderTime)")
+        if player.isPlaying { player.togglePlayback() }
+        await capture("playlist-paused")
+        screen = 15
+        await capture("album-detail")
     }
 
     private func checkBadgePreference() {

@@ -155,15 +155,39 @@ extension LibraryStore {
     }
 }
 """)
+# Keep the controls in frame even when the host takes a minute to service simctl.
+replace("MeloX/Features/Player/NowPlaying/NowPlayingView.swift",
+        "guard usesAutoHidingAppleMusicInterface,\n                  showsLyricsControls,",
+        "guard !MeloXDesignPreview.isEnabled, usesAutoHidingAppleMusicInterface,\n                  showsLyricsControls,")
 replace("MeloX/Features/Player/NowPlaying/NowPlayingControls.swift",
         ".onDisappear { scrub.cancel() }", """
-        .onAppear {
-            if song.id == 900_000 {
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("PreviewDrag"))) { note in
+            if note.object as? Bool == true {
                 scrub.editing(true, player: player)
-                scrub.binding(for: player, maximum: progressMaximum).wrappedValue = 49
+                scrub.binding(for: player, maximum: progressMaximum).wrappedValue = 70
+            } else {
+                scrub.cancel()
             }
         }
         .onDisappear { scrub.cancel() }""")
+replace("MeloX/Features/Playlist/PlaylistDetailView.swift",
+        "if MeloXDesignPreview.isEnabled, id == MeloXDesignPreview.toplist.id {", """
+        if id == ListeningPreviewProbe.collectionPlaylist.id {
+            playlist = ListeningPreviewProbe.collectionPlaylist
+            loadedTrackOffset = playlist?.tracks.count ?? 0
+            phase = .loaded
+            return
+        }
+        if MeloXDesignPreview.isEnabled, id == MeloXDesignPreview.toplist.id {""")
+replace("MeloX/Features/Album/AlbumDetailView.swift",
+        "        trackLocator.reset()", """
+        if id == ListeningPreviewProbe.collectionAlbum.id {
+            album = ListeningPreviewProbe.collectionAlbum
+            songs = MeloXDesignPreview.songs
+            phase = .loaded
+            return
+        }
+        trackLocator.reset()""")
 session = Path("MeloX/Core/Playback/Session/PlayerStore.swift")
 s = session.read_text()
 a = s.index("    private func loadCurrentSong(")
@@ -181,7 +205,7 @@ session.write_text(s[:a] + body + s[b:] + """
 extension PlayerStore {
     func setPreviewPlaying(_ playing: Bool) {
         isPlaying = playing
-        reanchorPlaybackTimeline(to: progress, rate: playing ? 1 : 0)
+        reanchorPlaybackTimeline(to: progress, rate: 0)
         repeatMode = .all
         updateQueueModeIndicator()
         effectivePlaybackQuality = .lossless
@@ -214,6 +238,10 @@ extension PlayerStore {
 """)
 # Exercise the actual audio deck and interruption callbacks with a local file.
 replace(session, "        // Consume at most once. A retry must get a fresh address, and we", """
+        if song.id == 83 {
+            return PlaybackSource(url: URL.documentsDirectory.appending(path: "spectrum.wav"),
+                                  bitrate: 1411200, format: "wav", quality: .standard)
+        }
         if song.id == 81 {
             return PlaybackSource(url: URL.documentsDirectory.appending(path: "interrupt.wav"),
                                   bitrate: 1411200, format: "wav", quality: .standard)
@@ -281,6 +309,11 @@ p.write_text(s)
 with wave.open("build/fixtures/fixture.wav","wb") as f:
     f.setparams((2,2,44100,0,'NONE',''))
     f.writeframes(b''.join(struct.pack('<h',int(1000*math.sin(i*0.06269)))*2 for i in range(44100*12)))
+with wave.open("build/fixtures/spectrum.wav","wb") as f:
+    f.setparams((2,2,44100,0,'NONE',''))
+    tone = b''.join(struct.pack('<h',int((3200+2600*math.sin(i*math.tau*4/44100))*
+                           (math.sin(i*0.014)+0.42*math.sin(i*0.12)+0.15*math.sin(i*0.65))))*2 for i in range(44100))
+    f.writeframes(tone*90)
 PY
 sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
 device=$(xcrun simctl list -j devices available | python3 -c '
@@ -323,12 +356,13 @@ trap 'kill "$server" || true' EXIT
 xcrun simctl install "$device" "$app"
 docs="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents"
 cp build/fixtures/fixture.wav "$docs/interrupt.wav"
+cp build/fixtures/spectrum.wav "$docs/spectrum.wav"
 export SIMCTL_CHILD_MELOX_LIBRARY_PREVIEW_ONLY="${MELOX_LIBRARY_PREVIEW_ONLY:-false}"
 launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/meloxout --stderr=/tmp/meloxerr "$device" "$bundle" -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN)
 echo "$launch"
 pid=$(echo "$launch"|awk '{print $2}')
 for i in {1..480}; do
-    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud cloud-manage artwork headphones headphones-renamed headphones-beats headphones-max headphones-generic atmos-player paused atmos-lyrics scrub original atmos-settings queue playlist suggestions results; do
+    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud cloud-manage artwork headphones headphones-renamed headphones-beats headphones-max headphones-generic atmos-player paused atmos-lyrics scrub original atmos-settings queue playlist suggestions results dragging playlist-playing playlist-paused album-detail; do
         if [[ ! -e "$docs/$name.done" ]] && grep -qs "^Capture $name$" "$docs/report.txt"; then
             xcrun simctl io "$device" screenshot "build/probe/$name.png"
             if [[ "$name" == library || "$name" == favorites || "$name" == suggestions ]]; then
@@ -408,11 +442,14 @@ screens = ("library", "library-light", "pins", "recent", "favorites-light", "pla
            "favorites-gradient", "favorites-collage", "favorites-photo", "cover-settings", "search-tab",
            "favorites-many", "favorites-nested", "cloud", "cloud-manage", "artwork", "paused", "queue", "scrub", "original",
            "atmos-player", "atmos-lyrics", "atmos-settings", "headphones",
+           "dragging", "playlist-playing", "playlist-paused", "album-detail",
            "headphones-max", "headphones-generic", "headphones-renamed", "headphones-beats")
 assert "Per-port rename, distinct devices" in r
 assert "Default, customized and reset navigation checked" in r
 assert "Interruption recovery and cancellation OK" in r
 assert "Hardware model and product ID checks OK" in r
+assert "Up Next preserved playback order and reordered mixed sources" in r
+assert "Playing row spectrum" in r
 assert "Fixture output changes OK" in r
 assert "Decorative badge default, persistence and reset checked" in r
 assert "Favorites navigation OK" in r

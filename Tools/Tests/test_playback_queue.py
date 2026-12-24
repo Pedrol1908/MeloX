@@ -115,12 +115,16 @@ struct Track {let id:Int}
 struct Playlist {let id=7; let trackIDs=(1...1900).map(Track.init); let tracks=(1...100).map{Song(id:$0)}}
 @MainActor final class View {
     var playlist: Playlist? = Playlist()
-    var playbackRequest: UUID?
-    var isPreparingPlayback: Bool { playbackRequest != nil }
+    var headerChanges = 0
+    var playbackRequest: (id: UUID, fromHeader: Bool)? {
+        didSet { if isPreparingPlayback != (oldValue?.fromHeader == true) { headerChanges += 1 } }
+    }
+    // PREPARING
     var playbackErrorMessage: String?
     let player: Player
     init(_ p:Player) {player=p}
     // HANDLER
+    func tapHeader() async {await playAll(shuffled:false)}
     func tap() async {await playAll(shuffled:false,startingAt:Song(id:80))}
 }
 @main struct Checks {
@@ -149,6 +153,11 @@ struct Playlist {let id=7; let trackIDs=(1...1900).map(Track.init); let tracks=(
         p.api.requests=0
         await view.tap()
         precondition(p.api.requests == 0 && p.hits == 2 && view.playbackErrorMessage == nil)
+        precondition(view.headerChanges == 0)
+        let header = View(Player(downloads, s))
+        await header.tapHeader()
+        precondition(header.headerChanges == 2 && !header.isPreparingPlayback)
+        print("PASS: tapping a row never toggles the collection play button")
         try await p.playCollection(ids:ids,displayed:[],startingAt:nil,sourceID:7,shuffled:true)
         precondition(p.playbackQueue.currentSong?.id == 80 && p.hits == 3 && p.api.requests == 0)
         print("PASS: threshold 3, local file, zero preflight calls, 1900-song expansion, offline replay")
@@ -276,6 +285,7 @@ class PlaybackTests(unittest.TestCase):
         code = code.replace("// LOCAL", method(downloads, "    func localPlaybackSource("))
         code = code.replace("// START", method(player, "    func playCollection("))
         code = code.replace("// COMPLETE", method(player, "    private func completeCollection("))
+        code = code.replace("// PREPARING", method(view, "    private var isPreparingPlayback:").replace("private var", "var"))
         code = code.replace("// HANDLER", method(view, "    private func playAll("))
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)

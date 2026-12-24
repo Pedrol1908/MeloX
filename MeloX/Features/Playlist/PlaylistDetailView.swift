@@ -31,8 +31,9 @@ struct PlaylistDetailView: View {
     @State private var loadedTrackOffset = 0
     @State private var isLoadingMoreTracks = false
     @State private var loadMoreTracksError: String?
-    @State private var playbackRequest: UUID?
-    private var isPreparingPlayback: Bool { playbackRequest != nil }
+    // A row tap replaces the queue too, but never starts a header action.
+    @State private var playbackRequest: (id: UUID, fromHeader: Bool)?
+    private var isPreparingPlayback: Bool { playbackRequest?.fromHeader == true }
     @State private var playbackErrorMessage: String?
     @State private var trackLocator = MusicCollectionTrackLocator()
     @State private var songToLocate: Int?
@@ -82,7 +83,7 @@ struct PlaylistDetailView: View {
                 loadedTrackOffset: loadedTrackOffset,
                 isLoadingMoreTracks: isLoadingMoreTracks,
                 loadMoreTracksError: loadMoreTracksError,
-                isPreparingPlayback: isPreparingPlayback && !player.isLoading,
+                isPreparingPlayback: isPreparingPlayback,
                 downloadCoordinator:
                     downloadsEnabled
                         ? downloadCoordinator
@@ -98,7 +99,12 @@ struct PlaylistDetailView: View {
                     && !isLoadingMoreTracks && songToLocate == nil
                     ? { pendingRemoval = $0 }
                     : nil,
-                highlightedSongID: trackLocator.highlightedSongID
+                highlightedSongID: trackLocator.highlightedSongID,
+                downloadAction: downloadsEnabled ? MusicCollectionDownloadAction(
+                    coordinator: downloadCoordinator,
+                    remaining: downloadableSongIDs.count,
+                    download: startDownloadAll(quality:)
+                ) : nil
             )
             .task(id: songToLocate) {
                 if let songToLocate { await locateSong(songToLocate) }
@@ -153,11 +159,13 @@ struct PlaylistDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .searchable(
             text: $searchQuery,
-            placement: .navigationBarDrawer(displayMode: .automatic),
+            placement: .navigationBarDrawer(
+                displayMode: prefersToplistLayout || UIDevice.current.userInterfaceIdiom == .pad ? .automatic : .always
+            ),
             prompt: Text(
                 prefersToplistLayout
                     ? L10n.string("ui.toplists.search_prompt")
-                    : L10n.string("ui.playlists.search_prompt")
+                    : L10n.string("ui.navigation.search")
             )
         )
         .toolbarBackground(.hidden, for: .navigationBar)
@@ -309,7 +317,8 @@ struct PlaylistDetailView: View {
     }
 
     private var interfaceColorScheme: ColorScheme {
-        resolvedPalette.colorScheme
+        if prefersToplistLayout || displayedPlaylist.isOfficialToplist { return resolvedPalette.colorScheme }
+        return UIDevice.current.userInterfaceIdiom == .phone ? .dark : resolvedPalette.colorScheme
     }
 
     private var artworkTransitionAnimation: Animation? {
@@ -652,9 +661,9 @@ struct PlaylistDetailView: View {
         guard let currentPlaylist = playlist else { return }
 
         let request = UUID()
-        playbackRequest = request
+        playbackRequest = (request, song == nil)
         playbackErrorMessage = nil
-        defer { if request == playbackRequest { playbackRequest = nil } }
+        defer { if request == playbackRequest?.id { playbackRequest = nil } }
 
         do {
             try await player.playCollection(
@@ -667,7 +676,7 @@ struct PlaylistDetailView: View {
         } catch is CancellationError {
             return
         } catch {
-            if request == playbackRequest { playbackErrorMessage = error.localizedDescription }
+            if request == playbackRequest?.id { playbackErrorMessage = error.localizedDescription }
         }
     }
 
