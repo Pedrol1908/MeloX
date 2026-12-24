@@ -87,8 +87,17 @@ struct ListeningPreviewProbe: View {
         settings.decorativeAtmosBadge = false
         log("Progress before release \(player.progress)")
         player.installPreviewQueue()
+        let queuedIDs = player.queue.map(\.id)
         screen = 2
         await capture("queue")
+        precondition(player.queue.map(\.id) == queuedIDs && player.unplayedQueueIndices == [1, 2, 3, 4, 5])
+        precondition(player.queueOrigin(at: 1) == .manual && player.queueOrigin(at: 3) == .automatic)
+        player.moveUpcomingQueueItems(fromOffsets: IndexSet(integer: 0), toOffset: 3)
+        var reordered = queuedIDs
+        let moved = reordered.remove(at: 1)
+        reordered.insert(moved, at: 3)
+        precondition(player.queue.map(\.id) == reordered && player.queueOrigin(at: 3) == .manual)
+        log("Up Next preserved playback order and reordered mixed sources")
         player.clearManualUpcoming()
         precondition(player.queue.count == 5 && player.queueOrigin(at: 2) == .automatic)
         player.clearPreviewPlaybackMode()

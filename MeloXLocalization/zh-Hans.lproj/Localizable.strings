@@ -2305,6 +2305,3 @@
 "ui.cloud.manage" = "管理空间";
 "ui.cloud.manage.hint" = "按文件大小排列，左滑可删除云盘歌曲";
 "ui.player.preparing_short" = "准备中";
-"ui.queue.manual" = "手动队列";
-"ui.queue.automatic" = "自动连播";
-"ui.queue.add" = "将歌曲添加到队列";

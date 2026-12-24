@@ -2305,6 +2305,3 @@
 "ui.cloud.manage" = "Manage Storage";
 "ui.cloud.manage.hint" = "Sorted by size. Swipe left to delete a song from the cloud.";
 "ui.player.preparing_short" = "Preparing";
-"ui.queue.manual" = "Manually Added";
-"ui.queue.automatic" = "Autoplay";
-"ui.queue.add" = "Add Songs to Queue";
