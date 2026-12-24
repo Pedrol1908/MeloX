@@ -12,7 +12,7 @@ extension AppSettings {
     var appleMusicLyricsTypographyProfile:
         AppleMusicLyricsTypographyProfile? {
         appleMusicLyrics.usesAppleMusic26Motion
-            ? .iOS26_6
+            ? .iOS27_2
             : nil
     }
 

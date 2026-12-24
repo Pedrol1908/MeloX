@@ -249,8 +249,12 @@ final class PlayerStore {
     /// Engine failures retried for this song before the unavailable alert.
     private var playbackRecoveryAttempts = 0
 
-    @ObservationIgnored
     private var currentPlaybackSource: PlaybackSource?
+
+    /// Describes the source, independent of route capabilities and output processing.
+    var hasAtmosSource: Bool {
+        PlaybackFormatLabel.isAtmos(currentPlaybackSource?.format)
+    }
 
     @ObservationIgnored private var nextPreparation: Task<Void, Never>?
     @ObservationIgnored private var prefetchedSongID: Int?

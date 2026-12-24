@@ -1,9 +1,5 @@
 import SwiftUI
 
-enum NowPlayingPortraitCoordinateSpace {
-    static let name = "nowPlayingPortraitPageContent"
-}
-
 struct NowPlayingPortraitArtwork: View {
     @Environment(\.accessibilityReduceMotion)
     private var accessibilityReduceMotion

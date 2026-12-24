@@ -58,17 +58,15 @@ struct NowPlayingLyricsLanguageButton: View {
 
         } label: {
             Image(systemName: "translate")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.white)
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(isHighlighted ? .black.opacity(0.58) : .white)
+                .frame(width: 38, height: 38)
+                .background {
+                    Circle()
+                        .fill(.white.opacity(isHighlighted ? 0.88 : 0.09))
+                        .glassEffect(.regular, in: .circle)
+                }
                 .frame(width: 44, height: 44)
-                .background(
-                    .white.opacity(
-                        hasEnabledAnnotation
-                            ? 0.18
-                            : 0.1
-                    ),
-                    in: .circle
-                )
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
@@ -87,9 +85,10 @@ struct NowPlayingLyricsLanguageButton: View {
             && !usesAppleMusic26Presentation
     }
 
-    private var hasEnabledAnnotation: Bool {
-        (hasRomanizations && settings.lyricsRomanizationEnabled)
-            || (hasTranslations && settings.lyricsTranslationEnabled)
+    // A separate pronunciation setting must not keep the translation indicator on.
+    private var isHighlighted: Bool {
+        hasTranslations ? settings.lyricsTranslationEnabled
+            : hasRomanizations && settings.lyricsRomanizationEnabled
     }
 
     private var accessibilityValue: String {

@@ -9,7 +9,7 @@ struct NowPlayingProgressControl: View {
     let song: Song
 
     var body: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: 0) {
             Slider(
                 value: scrub.binding(for: player, maximum: progressMaximum),
                 in: 0...progressMaximum,
@@ -17,6 +17,8 @@ struct NowPlayingProgressControl: View {
             )
             .sliderThumbVisibility(.hidden)
             .tint(.white)
+            .opacity(0.67)
+            .frame(height: 36)
             .accessibilityLabel("ui.player.progress")
             .accessibilityValue(
                 L10n.format(
@@ -31,7 +33,7 @@ struct NowPlayingProgressControl: View {
 
                 Spacer()
 
-                Text("−\(formatTime(max(player.duration - scrub.position(for: player), 0)))")
+                Text("−\(formatTime(max(progressMaximum - scrub.position(for: player), 0)))")
             }
             .overlay {
                 Group {
@@ -46,10 +48,12 @@ struct NowPlayingProgressControl: View {
                     value: player.isAutoMixTransitioning
                 )
             }
-            .font(.caption2.monospacedDigit())
-            .foregroundStyle(.white.opacity(0.5))
+            .font(.system(size: 12, weight: .bold).monospacedDigit())
+            .foregroundStyle(.white.opacity(0.44))
+            .frame(height: 16)
+            .offset(y: -5)
         }
-        .frame(height: 52)
+        .frame(height: NowPlayingPortraitLayout.progressHeight)
         .onDisappear { scrub.cancel() }
     }
 
@@ -148,17 +152,18 @@ private struct NowPlayingQualityMenu: View {
                 }
             }
         } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "waveform")
-                    .font(.system(size: 9, weight: .semibold))
-                Text(displayedQualityTitle)
+            HStack(spacing: 4) {
+                if !player.hasAtmosSource {
+                    Image(systemName: "waveform")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                Text(verbatim: displayedQualityTitle)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
-            .background(
-                .white.opacity(0.12),
-                in: .rect(cornerRadius: 7)
-            )
+            .foregroundStyle(.white.opacity(0.43))
+            .frame(minWidth: 78, maxWidth: 156, minHeight: 28)
             .contentShape(.rect)
         }
         .tint(.white)
@@ -168,7 +173,8 @@ private struct NowPlayingQualityMenu: View {
     }
 
     private var displayedQualityTitle: String {
-        player.effectivePlaybackQuality?.title ?? L10n.string("ui.player.quality")
+        if player.hasAtmosSource { return "Dolby Atmos" }
+        return player.effectivePlaybackQuality?.title ?? L10n.string("ui.player.quality")
     }
 
     private var qualityBinding: Binding<MusicQuality> {
@@ -186,6 +192,7 @@ private struct NowPlayingQualityMenu: View {
 struct NowPlayingTransportControls: View {
     enum Presentation {
         case standard
+        case portrait
         case tablet
     }
 
@@ -195,10 +202,11 @@ struct NowPlayingTransportControls: View {
     var presentation: Presentation = .standard
 
     private var isTablet: Bool { presentation == .tablet }
+    private var isPortrait: Bool { presentation == .portrait }
     private var controlDiameter: CGFloat { isTablet ? 44 : 64 }
 
     var body: some View {
-        HStack(spacing: isTablet ? 0 : nil) {
+        HStack(spacing: isTablet || isPortrait ? 0 : nil) {
             if isTablet {
                 Button(action: player.toggleShuffle) {
                     Image(systemName: "shuffle")
@@ -216,13 +224,13 @@ struct NowPlayingTransportControls: View {
                 .accessibilityAddTraits(player.isShuffled ? .isSelected : [])
             }
 
-            Spacer(minLength: isTablet ? 0 : nil)
+            if !isPortrait { Spacer(minLength: isTablet ? 0 : nil) }
 
             Button {
                 Task { await player.previous() }
             } label: {
                 Image(systemName: "backward.fill")
-                    .font(.system(size: isTablet ? 24 : 34, weight: .medium))
+                    .font(.system(size: isTablet ? 24 : (isPortrait ? 29 : 34), weight: .medium))
                     .frame(width: controlDiameter, height: controlDiameter)
                     .contentShape(.circle)
             }
@@ -240,7 +248,7 @@ struct NowPlayingTransportControls: View {
                 player.togglePlayback()
             } label: {
                 Image(systemName: player.showsPauseButton ? "pause.fill" : "play.fill")
-                    .font(.system(size: isTablet ? 30 : 48, weight: .medium))
+                    .font(.system(size: isTablet ? 30 : (isPortrait ? (player.showsPauseButton ? 47 : 42) : 48), weight: .medium))
                     .contentTransition(accessibilityReduceMotion ? .identity : .symbolEffect(.replace))
                     .animation(accessibilityReduceMotion ? nil : .snappy(duration: 0.2), value: player.showsPauseButton)
                 .frame(width: controlDiameter, height: controlDiameter)
@@ -264,7 +272,7 @@ struct NowPlayingTransportControls: View {
                 Task { await player.next() }
             } label: {
                 Image(systemName: "forward.fill")
-                    .font(.system(size: isTablet ? 24 : 34, weight: .medium))
+                    .font(.system(size: isTablet ? 24 : (isPortrait ? 29 : 34), weight: .medium))
                     .frame(width: controlDiameter, height: controlDiameter)
                     .contentShape(.circle)
             }
@@ -276,7 +284,7 @@ struct NowPlayingTransportControls: View {
             )
             .accessibilityLabel("ui.player.next")
 
-            Spacer(minLength: isTablet ? 0 : nil)
+            if !isPortrait { Spacer(minLength: isTablet ? 0 : nil) }
 
             if isTablet {
                 Button(action: player.cycleRepeatMode) {
@@ -291,7 +299,8 @@ struct NowPlayingTransportControls: View {
                 .accessibilityAddTraits(player.repeatMode == .off ? [] : .isSelected)
             }
         }
-        .frame(height: isTablet ? 52 : 82)
+        .padding(.horizontal, isPortrait ? 26 : 0)
+        .frame(height: isTablet ? 52 : NowPlayingPortraitLayout.transportHeight)
     }
 }
 
@@ -300,14 +309,18 @@ struct NowPlayingVolumeControl: View {
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             if settings.playerVolumeControlMode != .hidden {
-                Image(systemName: "speaker.fill").font(.caption2)
+                Image(systemName: "speaker.fill")
+                    .font(.system(size: 14, weight: .medium))
+                    .frame(width: 13)
                 volumeSlider
                     .frame(maxWidth: .infinity)
                     .frame(height: 32)
                     .layoutPriority(1)
-                Image(systemName: "speaker.wave.3.fill").font(.caption)
+                Image(systemName: "speaker.wave.3.fill")
+                    .font(.system(size: 14, weight: .medium))
+                    .frame(width: 23)
             }
             if !settings.floatingLyrics.usesAirPlaySlot || player.currentSong?.isPodcastProgram == true {
                 AudioRoutePicker().frame(width: 44, height: 44)
@@ -329,7 +342,8 @@ struct NowPlayingVolumeControl: View {
                 ),
                 in: 0...1
             )
-            .tint(.white)
+            .sliderThumbVisibility(.hidden)
+            .tint(.white.opacity(0.62))
             .accessibilityLabel("ui.player.volume")
         case .system:
             SystemVolumeSlider()
@@ -428,7 +442,10 @@ struct NowPlayingPageSelector: View {
                         FloatingLyricsButton()
                         Spacer()
                     } else if settings.floatingLyrics.usesAirPlaySlot {
-                        AudioRoutePicker().frame(width: 44, height: 44)
+                        AudioRoutePicker()
+                            .frame(width: 44, height: 44)
+                            .scaleEffect(1.14)
+                            .opacity(0.7)
                         Spacer()
                     }
 
@@ -444,9 +461,9 @@ struct NowPlayingPageSelector: View {
                 }
             }
         }
-        .padding(.horizontal, 32)
-        .foregroundStyle(.white.opacity(0.72))
-        .frame(height: 50)
+        .padding(.horizontal, 28.5)
+        .foregroundStyle(.white.opacity(0.68))
+        .frame(height: NowPlayingPortraitLayout.selectorHeight)
     }
 
     private func pageButton(
@@ -475,34 +492,19 @@ struct NowPlayingPageSelector: View {
             ZStack(alignment: .topTrailing) {
                 Image(systemName: systemImage)
                     .symbolVariant(isSelected ? .fill : .none)
-                    .font(.title3)
+                    .font(.system(size: 21, weight: .semibold))
+                    .frame(width: 38, height: 38)
+                    .foregroundStyle(isSelected ? .black.opacity(0.72) : .white.opacity(0.64))
+                    .background(.white.opacity(isSelected ? 0.62 : 0), in: .circle)
                     .frame(width: 44, height: 44)
-                    .foregroundStyle(
-                        isSelected
-                            ? .black.opacity(0.68)
-                            : .white.opacity(0.72)
-                    )
-                    .background(
-                        .white.opacity(isSelected ? 0.68 : 0),
-                        in: .circle
-                    )
 
                 if let badgeSystemImage {
                     Image(systemName: badgeSystemImage)
-                        .font(.system(size: 7, weight: .bold))
-                        .foregroundStyle(
-                            isSelected
-                                ? .white.opacity(0.9)
-                                : .black.opacity(0.74)
-                        )
-                        .frame(width: 15, height: 15)
-                        .background(
-                            isSelected
-                                ? .black.opacity(0.58)
-                                : .white.opacity(0.82),
-                            in: .circle
-                        )
-                        .offset(x: 3, y: 1)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 20, height: 20)
+                        .background(.white.opacity(0.13), in: .circle)
+                        .offset(x: 8, y: -6)
                 }
             }
             .frame(width: 44, height: 44)

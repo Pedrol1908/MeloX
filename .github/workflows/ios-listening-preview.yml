@@ -36,7 +36,7 @@ jobs:
         env:
           MODE: ${{ inputs.mode }}
         run: |
-          version=27.1
+          version=27.2
           if [[ "$MODE" == *-xcode26 ]]; then version=26.6; fi
           for app in "/Applications/Xcode_${version}.app" "/Applications/Xcode_${version}.0.app" /Applications/Xcode.app; do
             if [[ -d "$app" ]]; then
@@ -66,7 +66,7 @@ jobs:
 
   ipa:
     if: inputs.mode != 'library' && inputs.mode != 'library-xcode26'
-    # The optional Intel build uses iOS 26 layouts. Default builds keep iOS 27.1 support.
+    # Both SDKs use the same portrait layout. Xcode 27.2 also builds the newer platform APIs.
     runs-on: ${{ inputs.mode == 'device-xcode26' && 'macos-26-intel' || 'xcode-27' }}
     timeout-minutes: 60
     steps:
@@ -75,6 +75,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - *select-xcode
+      - name: Check portrait geometry and playback labels
+        run: |
+          swiftc -parse-as-library MeloX/Features/Player/NowPlaying/NowPlayingPortraitLayout.swift \
+            MeloX/Core/Lyrics/AppleMusicLyricsTypographyProfile.swift \
+            MeloX/Core/Playback/Queue/PlaybackFormatLabel.swift \
+            Tests/Playback/PortraitPlayerChecks.swift -o "$RUNNER_TEMP/portrait"
+          "$RUNNER_TEMP/portrait"
       - name: Check slider cancellation and seek
         run: |
           swiftc -parse-as-library MeloXShared/Playback/PlaybackScrub.swift Tests/Playback/TabletMiniPlayerScrubChecks.swift -o "$RUNNER_TEMP/scrub"

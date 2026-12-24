@@ -108,9 +108,9 @@ struct MelismaLyricsSurface {
         // Match Apple Music's ~15pt interlude dots (rendered diameter is
         // `fontSize * 0.3 * interludeDotScale * 0.7`) and promote mid-song
         // interludes into the top focus slot.
-        config.interludeDotScale = 2.25
+        config.interludeDotScale = profile == nil ? 2.25 : 1.95
         config.alignAnchor = .top
-        config.alignPosition = 0.075
+        config.alignPosition = profile != nil && horizontalPadding == 32 ? 0.06 : 0.075
         config.springDuration = 0.50
         config.springBounce = 0.34
         config.motion.blurRadius = profile?.nonFocusedBlurRadius ?? settings.lyricsBlurIntensity
@@ -118,7 +118,7 @@ struct MelismaLyricsSurface {
         // Lower overall intensity slightly for `.plusLighter` additive blending
         // and recess non-focused rows to match Apple Music's depth hierarchy.
         config.blendOpacity = 0.88
-        config.inactiveRowOpacity = 0.90
+        config.inactiveRowOpacity = profile == nil ? 0.90 : 0.80
         // Give the 4-stage progressive blur ladder enough duration to show
         // visible optical intermediate states on mobile.
         config.motion.blurTransition = 0.40
@@ -140,8 +140,11 @@ struct MelismaLyricsSurface {
         // Preserve user-selected sizes and opacity in custom mode. In the
         // preset, keep the translation subordinate to the sung line.
         #if os(iOS)
-        config.translationFontSize = profile == nil ? config.fontSize * settings.lyricsTranslationFontScale : 16
-        let translationOpacity = profile == nil ? settings.lyricsTranslationOpacity : 0.68
+        let typography = settings.appleMusicLyricsTypographyProfile
+        config.translationFontSize = typography?.translationFontSize
+            ?? (config.fontSize * settings.lyricsTranslationFontScale)
+        config.translationFontWeight = typography == nil ? 0.2 : Self.melismaFontWeight(for: .heavy)
+        let translationOpacity = typography == nil ? settings.lyricsTranslationOpacity : 0.48
         #else
         config.translationFontSize = config.fontSize * (profile == nil ? settings.lyricsTranslationFontScale : 0.60)
         let translationOpacity = profile == nil ? settings.lyricsTranslationOpacity : 0.42

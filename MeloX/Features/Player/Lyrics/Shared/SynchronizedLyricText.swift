@@ -699,7 +699,10 @@ struct SynchronizedLyricText: View {
                 weight: .bold
             )
         }
-        return .callout.weight(.medium)
+        return .system(
+            size: CGFloat(AppleMusicLyricsTypographyProfile.iOS27_2.translationFontSize),
+            weight: .heavy
+        )
     }
 
     private var backgroundVocalSpacing: CGFloat {

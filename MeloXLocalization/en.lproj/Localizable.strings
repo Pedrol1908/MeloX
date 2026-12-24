@@ -88,7 +88,9 @@
 "ui.settings.lyrics.auxiliary.focused_line" = "Current Line Only";
 "ui.settings.lyrics.auxiliary.all_lines" = "All Lyric Lines";
 "ui.settings.lyrics.motion_preset.apple_music_26" = "Apple Music 26";
-"ui.settings.lyrics.motion_preset.apple_music_26.mobile_detail" = "Uses the font, spacing, color, blur, and staggered line timing from iOS 26.6.";
+"ui.settings.lyrics.motion_preset.apple_music_27" = "Apple Music 27.2";
+"ui.settings.lyrics.animation.section.mobile_music_parameters" = "Apple Music 27.2 Parameters";
+"ui.settings.lyrics.motion_preset.apple_music_27.mobile_detail" = "Uses the iOS 27.2 player layout with a prominent current line, heavier translations, word highlighting and staggered scrolling.";
 "ui.settings.lyrics.motion_preset.apple_music_26.desktop_detail" = "Uses the typography, spacing, opacity, blur, and bidirectional staggered timing derived from Music 1.6.6 on macOS 26.6.";
 "ui.settings.lyrics.motion_preset.custom.detail" = "Uses editable typography, focus, trailing, catch-up, bounce, and layout parameters.";
 
@@ -817,7 +819,7 @@
 "ui.settings.lyrics.content.glow_radius" = "Glow Radius";
 "ui.settings.lyrics.content.long_tone_maximum_emphasis" = "Maximum Long-Tone Emphasis";
 "ui.settings.lyrics.content.netease_yrc_long_tone_threshold" = "NetEase YRC Long-Tone Threshold";
-"ui.settings.lyrics.content.section.apple_music_word_by_word" = "Apple Music 26 Word-by-Word";
+"ui.settings.lyrics.content.section.apple_music_word_by_word" = "Apple Music 27.2 Word-by-Word";
 "ui.settings.lyrics.content.long_tone_threshold.footer" = "Long tones are detected from syllable duration in word-timed lyrics. Raising the threshold applies the effect to fewer syllables.";
 "ui.settings.lyrics.content.lift_mode" = "Lift Mode";
 "ui.settings.lyrics.content.highlight_gradient_width" = "Highlight Gradient Width";

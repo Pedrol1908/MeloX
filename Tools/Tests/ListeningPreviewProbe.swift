@@ -53,11 +53,21 @@ struct ListeningPreviewProbe: View {
         await player.restore()
         await lyrics.load(for: player.currentSong)
         await checkLibrary()
-        settings.shrinksPausedArtwork = false
+        settings.shrinksPausedArtwork = true
+        // The simulator has no system volume output. Use the app's own volume slider.
+        settings.playerVolumeControlMode = .independent
+        player.setPreviewPlaying(true)
         screen = 11
         await capture("artwork")
+        player.setPreviewPlaying(false)
+        await capture("paused")
+        player.setPreviewPlaying(true)
         screen = 1
         await capture("scrub")
+        settings.lyricsTranslationEnabled = false
+        await capture("original")
+        settings.lyricsTranslationEnabled = true
+        player.setPreviewPlaying(false)
         log("Progress before release \(player.progress)")
         player.installPreviewQueue()
         screen = 2

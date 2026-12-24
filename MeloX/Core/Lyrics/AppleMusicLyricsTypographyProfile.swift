@@ -1,10 +1,10 @@
 import Foundation
 
-/// Shared iPhone preset for the SwiftUI and Melisma lyric renderers.
+/// The preset is shared by both iPhone lyric renderers. Keep the persisted
+/// motion key separate so an existing custom style remains untouched.
 nonisolated struct AppleMusicLyricsTypographyProfile: Equatable, Sendable {
     let primaryFontSize: Double
+    let translationFontSize: Double
 
-    static let iOS26_6 = Self(
-        primaryFontSize: 29
-    )
+    static let iOS27_2 = Self(primaryFontSize: 34, translationFontSize: 20)
 }

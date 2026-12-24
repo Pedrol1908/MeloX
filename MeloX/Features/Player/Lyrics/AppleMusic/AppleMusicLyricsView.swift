@@ -277,11 +277,9 @@ struct AppleMusicLyricsView: View {
                 ).pointSize,
                 weight: .bold
             )
-            let calloutFont = UIFont.systemFont(
-                ofSize: UIFont.preferredFont(
-                    forTextStyle: .callout
-                ).pointSize,
-                weight: .medium
+            let translationFont = UIFont.systemFont(
+                ofSize: CGFloat(AppleMusicLyricsTypographyProfile.iOS27_2.translationFontSize),
+                weight: .heavy
             )
             let romanizationFontSize =
                 supplementalTextProfile == nil
@@ -305,7 +303,7 @@ struct AppleMusicLyricsView: View {
                             * settings.lyricsTranslationFontScale
                             * 1.2
                     )
-                    : calloutFont.lineHeight
+                    : translationFont.lineHeight
                 : 0
             let annotationHeight =
                 romanizationHeight
@@ -1281,7 +1279,7 @@ struct AppleMusicLyricsView: View {
     private var resolvedLyricsFontWeight: LyricsFontWeight {
         settings.appleMusicLyricsTypographyProfile == nil
             ? settings.lyricsFontWeight
-            : .bold
+            : .heavy
     }
 
     private var interludes: [LyricInterlude] {

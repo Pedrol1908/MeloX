@@ -207,7 +207,7 @@ struct LyricsAnimationSettingsView: View {
                         value: L10n.string("ui.settings.lyrics.animation.dynamic_line_interval")
                     )
                 } header: {
-                    Text("ui.settings.lyrics.animation.section.apple_music_parameters")
+                    Text("ui.settings.lyrics.animation.section.mobile_music_parameters")
                 } footer: {
                     Text("ui.settings.lyrics.animation.apple_music.footer")
                 }

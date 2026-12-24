@@ -2,7 +2,7 @@ import SwiftUI
 
 struct NowPlayingBottomControls: View {
     static let utilityHeight: CGFloat = 62
-    static let coreHeight: CGFloat = 279
+    static let coreHeight = NowPlayingPortraitLayout.coreHeight
     static let overlayHeight = utilityHeight + coreHeight
 
     @Environment(\.accessibilityReduceMotion)
@@ -24,6 +24,8 @@ struct NowPlayingBottomControls: View {
                 hasTranslations: hasLyricsTranslations,
                 hasRomanizations: hasLyricsRomanizations
             )
+            .padding(.top, 3.5)
+            .padding(.horizontal, -3)
             .frame(height: Self.utilityHeight, alignment: .top)
 
             coreControls
@@ -38,21 +40,22 @@ struct NowPlayingBottomControls: View {
             }
 
             Color.clear
-                .frame(height: 19)
+                .frame(height: NowPlayingPortraitLayout.beforeTransport)
 
             interfaceLayer(.transport) {
-                NowPlayingTransportControls()
+                NowPlayingTransportControls(presentation: .portrait)
             }
 
             Color.clear
-                .frame(height: 31)
+                .frame(height: NowPlayingPortraitLayout.beforeVolume)
 
             interfaceLayer(.volume) {
                 NowPlayingVolumeControl()
+                    .frame(height: NowPlayingPortraitLayout.volumeHeight)
             }
 
             Color.clear
-                .frame(height: 3)
+                .frame(height: NowPlayingPortraitLayout.beforeSelector)
 
             interfaceLayer(.pageSelector) {
                 NowPlayingPageSelector(page: $page)

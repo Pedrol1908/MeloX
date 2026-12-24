@@ -67,32 +67,7 @@ struct NowPlayingSongHeader: View {
             artwork
                 .frame(width: artworkSize, height: artworkSize)
 
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 8) {
-                    song.markedTitle
-                        .font(
-                            usesReferenceLayout
-                                ? .title3.weight(.semibold)
-                                : .headline
-                        )
-                        .lineLimit(1)
-                        .layoutPriority(1)
-
-                    HeartModeNowPlayingBadge()
-                    ListenTogetherNowPlayingBadge()
-                }
-
-                Text(artistText)
-                    .font(usesReferenceLayout ? .title3 : .subheadline)
-                    .foregroundStyle(.white.opacity(0.64))
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            NowPlayingSongActions(
-                song: song,
-                showsFavoriteButton: true
-            )
+            NowPlayingTrackInfo(song: song, compact: true)
         }
     }
 
@@ -117,10 +92,59 @@ struct NowPlayingSongHeader: View {
     private var artworkSize: CGFloat {
         usesReferenceLayout ? Self.referenceHeight : 68
     }
+}
 
-    private var artistText: String {
-        guard usesReferenceLayout else { return song.artistText }
-        return song.artists.map(\.name).joined(separator: " & ")
+/// Both headers reserve the same two action columns, even while the cover moves.
+struct NowPlayingTrackInfo: View {
+    let song: Song
+    let compact: Bool
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: compact ? 0 : 1) {
+                HStack(spacing: 6) {
+                    FadingTrackText(text: song.markedTitle)
+                        .font(compact ? .headline.bold() : .title3.bold())
+                    HeartModeNowPlayingBadge()
+                    ListenTogetherNowPlayingBadge()
+                }
+
+                FadingTrackText(text: Text(verbatim: song.artistText))
+                    .font((compact ? Font.subheadline : .title3).weight(.medium))
+                    .foregroundStyle(.white.opacity(0.64))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+
+            NowPlayingSongActions(song: song, portrait: true)
+                .fixedSize()
+                .padding(.trailing, -6)
+        }
+    }
+}
+
+/// Keep the full label for VoiceOver. Fade only the overflowing end of long titles.
+private struct FadingTrackText: View {
+    let text: Text
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            text.fixedSize(horizontal: true, vertical: false)
+            Text(" ")
+                .hidden()
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .leading) {
+                    text.fixedSize(horizontal: true, vertical: false)
+                }
+                .mask {
+                    HStack(spacing: 0) {
+                        Color.white
+                        LinearGradient(colors: [.white, .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: 18)
+                    }
+                }
+        }
+        .lineLimit(1)
     }
 }
 

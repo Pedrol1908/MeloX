@@ -9,10 +9,11 @@ struct NowPlayingSongActions: View {
 
     let song: Song
     var showsFavoriteButton = true
+    var portrait = false
 
     @State private var presentedSheet: NowPlayingSongSheet?
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: portrait ? 4 : 10) {
             if showsFavoriteButton, song.id > 0, !song.isPodcastProgram {
                 favoriteButton
             }
@@ -52,9 +53,10 @@ struct NowPlayingSongActions: View {
                     ? "star.fill"
                     : "star"
             )
-            .font(.title3.weight(.medium))
-            .frame(width: 40, height: 40)
-            .background(.white.opacity(0.13), in: .circle)
+            .font(.system(size: portrait ? 21 : 20, weight: portrait ? .bold : .medium))
+            .foregroundStyle(.white)
+            .frame(width: portrait ? 44 : 40, height: portrait ? 44 : 40)
+            .background(.white.opacity(portrait ? 0 : 0.13), in: .circle)
             .contentShape(.circle)
         }
         .buttonStyle(.plain)
@@ -214,10 +216,10 @@ struct NowPlayingSongActions: View {
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.title3.weight(.semibold))
+                .font(.system(size: portrait ? 21 : 20, weight: portrait ? .bold : .semibold))
                 .foregroundStyle(.white)
-                .frame(width: 40, height: 40)
-                .background(.white.opacity(0.15), in: .circle)
+                .frame(width: portrait ? 44 : 40, height: portrait ? 44 : 40)
+                .background(.white.opacity(portrait ? 0 : 0.15), in: .circle)
                 .contentShape(.circle)
         }
         .tint(.white)

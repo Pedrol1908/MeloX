@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 struct NowPlayingView: View {
-    private static let portraitHorizontalPadding: CGFloat = 32
+    private static let portraitHorizontalPadding = NowPlayingPortraitLayout.margin
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -20,7 +20,6 @@ struct NowPlayingView: View {
     @State private var showsTextPVLandscapeSuggestion = false
     @State private var isQueueSongHeaderHidden = false
     @State private var queueSongHeaderOffset: CGFloat = 0
-    @State private var artworkPageFrame = CGRect.zero
     @State private var preparedLyricsSongID: Song.ID?
     @State private var hasDisplayDivision = false
     @State private var viewportSize = CGSize.zero
@@ -116,15 +115,10 @@ struct NowPlayingView: View {
                         )
                     } else {
                         portraitContent(for: song)
-                            .background {
-                                if usesEdgeToEdgeArtwork, let url = song.album?.artworkURL {
-                                    PortraitRecordCover(url: url)
-                                        .id(url)
-                                        .transition(.opacity)
-                                }
-                            }
-                            .animation(accessibilityReduceMotion ? nil : .smooth(duration: 0.38),
-                                       value: usesEdgeToEdgeArtwork)
+                            .padding(.bottom, NowPlayingPortraitLayout.bottomPadding(
+                                safeArea: proxy.safeAreaInsets.bottom,
+                                availableHeight: proxy.size.height
+                            ))
                             .animation(accessibilityReduceMotion ? nil : .easeInOut(duration: 0.32),
                                        value: song.id)
                     }
@@ -344,7 +338,6 @@ struct NowPlayingView: View {
                 }
         }
         .padding(.horizontal, Self.portraitHorizontalPadding)
-        .safeAreaPadding(.bottom, 3)
     }
 
     @ViewBuilder
@@ -487,11 +480,11 @@ struct NowPlayingView: View {
         ZStack(alignment: .top) {
             Capsule()
                 .fill(.white.opacity(0.52))
-                .frame(width: 60, height: 5)
-                .padding(.top, 8)
+                .frame(width: 60, height: 4)
+                .padding(.top, 7)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 34)
+        .frame(height: 19, alignment: .top)
         .contentShape(.rect)
         .onTapGesture {
             dismiss()
@@ -506,12 +499,10 @@ struct NowPlayingView: View {
 
     private func pageContent(for song: Song) -> some View {
         ZStack(alignment: .top) {
-            transientArtworkPageContent(for: song)
-                .frame(
-                    maxWidth: .infinity,
-                    maxHeight: .infinity
-                )
-                .clipped()
+            if page == .artwork {
+                NowPlayingArtworkPage(song: song)
+                    .transition(pageContentTransition(for: .artwork))
+            }
 
             residentQueuePage(for: song)
 
@@ -528,7 +519,9 @@ struct NowPlayingView: View {
             if page != .artwork {
                 sharedPortraitSongHeader(for: song)
                     .offset(y: sharedPortraitSongHeaderOffset)
+                    .padding(.horizontal, 6)
                     .clipped()
+                    .padding(.horizontal, -6)
                     .transition(
                         NowPlayingPageTransition.songHeader(
                             reducesMotion: accessibilityReduceMotion
@@ -537,118 +530,23 @@ struct NowPlayingView: View {
             }
 
         }
-        .background {
-            if keepsStableArtworkFrameMeasurement {
-                artworkFrameMeasurement(for: song)
-            }
-        }
         .overlay {
-            GeometryReader { _ in
-                if portraitArtworkFrame.width > 0, !usesEdgeToEdgeArtwork {
-                    NowPlayingPortraitArtwork(
-                        song: song,
-                        isArtworkPage: page == .artwork
-                    )
-                    .frame(
-                        width: portraitArtworkFrame.width,
-                        height: portraitArtworkFrame.height
-                    )
-                    .position(
-                        x:
-                            portraitArtworkFrame.midX
-                            + Self.portraitHorizontalPadding,
-                        y: portraitArtworkFrame.midY
-                    )
+            // Keep the artwork in a single, stable coordinate space. Neither a
+            // sliding title nor a hidden copy of the page supplies its bounds.
+            GeometryReader { proxy in
+                let frame = portraitArtworkFrame(in: proxy.size)
+                NowPlayingPortraitArtwork(song: song, isArtworkPage: page == .artwork)
+                    .frame(width: frame.width, height: frame.height)
+                    .position(x: frame.midX, y: frame.midY)
                     .animation(
-                        accessibilityReduceMotion
-                            ? nil
-                            : NowPlayingPageTransition
-                                .motion
-                                .artworkResize
-                                .animation,
+                        accessibilityReduceMotion ? nil : NowPlayingPageTransition.motion.artworkResize.animation,
                         value: isPortraitArtworkExpanded
                     )
                     .allowsHitTesting(false)
-                }
             }
-            // Keep page-transition clipping vertically while allowing the
-            // expanded artwork to use the portrait layout's side margins.
             .clipped()
-            .padding(
-                .horizontal,
-                -Self.portraitHorizontalPadding
-            )
+            .padding(.horizontal, -Self.portraitHorizontalPadding)
         }
-        .coordinateSpace(
-            name: NowPlayingPortraitCoordinateSpace.name
-        )
-    }
-
-    @ViewBuilder
-    private func transientArtworkPageContent(
-        for song: Song
-    ) -> some View {
-        if page == .artwork {
-            NowPlayingArtworkPage(
-                song: song,
-                artworkNamespace: pageArtworkNamespace,
-                usesArtworkTransition: false,
-                showsArtwork: false,
-                onArtworkFrameChange:
-                    recordPresentedArtworkPageFrame
-            )
-            .transition(
-                pageContentTransition(for: .artwork)
-            )
-        }
-    }
-
-    private func artworkFrameMeasurement(
-        for song: Song
-    ) -> some View {
-        NowPlayingArtworkPage(
-            song: song,
-            artworkNamespace: pageArtworkNamespace,
-            usesArtworkTransition: false,
-            showsArtwork: false,
-            onArtworkFrameChange: recordArtworkPageFrame
-        )
-        .hidden()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    private var keepsStableArtworkFrameMeasurement: Bool {
-        page != .artwork || pageTransition.transition != nil
-    }
-
-    private func recordPresentedArtworkPageFrame(
-        _ frame: CGRect
-    ) {
-        // The artwork page enters from below. Its geometry includes that
-        // temporary transition offset, so keep using the resident
-        // measurement until the page transition has settled.
-        guard pageTransition.transition == nil else { return }
-        recordArtworkPageFrame(frame)
-    }
-
-    private func recordArtworkPageFrame(_ frame: CGRect) {
-        guard frame.width.isFinite,
-              frame.height.isFinite,
-              frame.minX.isFinite,
-              frame.minY.isFinite,
-              frame.width > 0,
-              frame.height > 0 else {
-            return
-        }
-        let tolerance: CGFloat = 0.5
-        guard abs(artworkPageFrame.minX - frame.minX) > tolerance
-                || abs(artworkPageFrame.minY - frame.minY) > tolerance
-                || abs(artworkPageFrame.width - frame.width) > tolerance
-                || abs(artworkPageFrame.height - frame.height) > tolerance else {
-            return
-        }
-        artworkPageFrame = frame
     }
 
     private func residentQueuePage(
@@ -778,44 +676,20 @@ struct NowPlayingView: View {
         )
     }
 
-    private var portraitArtworkFrame: CGRect {
+    private func portraitArtworkFrame(in size: CGSize) -> CGRect {
         if page == .artwork {
-            return displayedArtworkPageFrame
+            return NowPlayingPortraitLayout.cover(in: size, expanded: isPortraitArtworkExpanded)
         }
-
         return CGRect(
-            x: 0,
+            x: Self.portraitHorizontalPadding,
             y: sharedPortraitSongHeaderOffset,
             width: NowPlayingSongHeader.referenceHeight,
             height: NowPlayingSongHeader.referenceHeight
         )
     }
 
-    private var displayedArtworkPageFrame: CGRect {
-        guard !isPortraitArtworkExpanded else {
-            return artworkPageFrame
-        }
-        let horizontalInset =
-            artworkPageFrame.width
-            * (1 - NowPlayingArtworkPage.pausedArtworkScale)
-            / 2
-        let verticalInset =
-            artworkPageFrame.height
-            * (1 - NowPlayingArtworkPage.pausedArtworkScale)
-            / 2
-        return artworkPageFrame.insetBy(
-            dx: horizontalInset,
-            dy: verticalInset
-        )
-    }
-
-    private var usesEdgeToEdgeArtwork: Bool {
-        page == .artwork && (isPortraitArtworkExpanded || player.isLoading)
-            && player.currentSong?.album?.artworkURL != nil
-    }
-
     private var isPortraitArtworkExpanded: Bool {
-        player.isPlaying || !settings.shrinksPausedArtwork
+        player.showsPauseButton || !settings.shrinksPausedArtwork
     }
 
     private var sharedPortraitSongHeaderOffset: CGFloat {

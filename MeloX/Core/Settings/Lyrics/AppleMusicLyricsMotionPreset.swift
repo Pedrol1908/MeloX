@@ -9,7 +9,7 @@ enum AppleMusicLyricsMotionPreset: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .appleMusic26:
-            L10n.string("ui.settings.lyrics.motion_preset.apple_music_26")
+            L10n.string("ui.settings.lyrics.motion_preset.apple_music_27")
         case .custom:
             L10n.string("ui.common.custom")
         }
@@ -18,7 +18,7 @@ enum AppleMusicLyricsMotionPreset: String, CaseIterable, Identifiable {
     var description: String {
         switch self {
         case .appleMusic26:
-            L10n.string("ui.settings.lyrics.motion_preset.apple_music_26.mobile_detail")
+            L10n.string("ui.settings.lyrics.motion_preset.apple_music_27.mobile_detail")
         case .custom:
             L10n.string("ui.settings.lyrics.motion_preset.custom.detail")
         }
