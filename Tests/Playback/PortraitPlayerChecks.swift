@@ -5,19 +5,20 @@ struct PortraitPlayerChecks {
     static func main() {
         typealias Layout = NowPlayingPortraitLayout
         for safeBottom: CGFloat in [21, 34] {
-            let available = 852 - 59 - safeBottom
-            let bottom = safeBottom + Layout.bottomPadding(safeArea: safeBottom, availableHeight: available)
-            let size = CGSize(width: 393, height: 852 - 78 - bottom)
+            let available: CGFloat = 852 - 59 - safeBottom
+            let bottom: CGFloat = safeBottom + Layout.bottomPadding(safeArea: safeBottom, availableHeight: available)
+            let height: CGFloat = 774 - bottom
+            let size = CGSize(width: 393, height: height)
             let frame = Layout.cover(in: size, expanded: true)
             precondition(frame == CGRect(x: 32, y: 14, width: 329, height: 329))
             let paused = Layout.cover(in: size, expanded: false)
             precondition(abs(frame.midY - paused.midY) < 0.01 && frame.contains(paused))
-            let core = 852 - bottom - Layout.coreHeight
+            let core: CGFloat = 852 - bottom - Layout.coreHeight
             precondition(core - Layout.titleGap - Layout.titleHeight / 2 == 488.5)
             precondition(core + 18 == 548.5)
-            let transport = core + Layout.progressHeight + Layout.beforeTransport
+            let transport: CGFloat = core + Layout.progressHeight + Layout.beforeTransport
             precondition(transport + Layout.transportHeight / 2 == 635.5)
-            let volume = transport + Layout.transportHeight + Layout.beforeVolume
+            let volume: CGFloat = transport + Layout.transportHeight + Layout.beforeVolume
             precondition(volume + Layout.volumeHeight / 2 == 722.5)
             precondition(852 - bottom - Layout.selectorHeight / 2 == 774)
         }
