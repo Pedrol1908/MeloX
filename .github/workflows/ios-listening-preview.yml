@@ -14,6 +14,11 @@ on:
           - library
           - library-xcode26
         default: all
+      compatibility_host:
+        description: Host for Xcode 26.6 builds
+        type: choice
+        options: [intel, arm64]
+        default: intel
 
 permissions:
   contents: read
@@ -25,7 +30,7 @@ concurrency:
 jobs:
   simulator:
     if: inputs.mode != 'device' && inputs.mode != 'device-xcode26'
-    runs-on: ${{ inputs.mode == 'library-xcode26' && 'macos-26-intel' || 'xcode-27' }}
+    runs-on: ${{ inputs.mode == 'library-xcode26' && (inputs.compatibility_host == 'arm64' && 'macos-26' || 'macos-26-intel') || 'xcode-27' }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v6
@@ -67,7 +72,7 @@ jobs:
   ipa:
     if: inputs.mode != 'library' && inputs.mode != 'library-xcode26'
     # Both SDKs use the same portrait layout. Xcode 27.2 also builds the newer platform APIs.
-    runs-on: ${{ inputs.mode == 'device-xcode26' && 'macos-26-intel' || 'xcode-27' }}
+    runs-on: ${{ inputs.mode == 'device-xcode26' && (inputs.compatibility_host == 'arm64' && 'macos-26' || 'macos-26-intel') || 'xcode-27' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
