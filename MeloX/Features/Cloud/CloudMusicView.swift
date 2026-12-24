@@ -131,13 +131,16 @@ struct CloudMusicView: View {
 
     private func playButton(shuffled: Bool) -> some View {
         Button {
-            Task { await player.playAll(displayedSongs, shuffled: shuffled) }
+            let songs = displayedSongs
+            guard !songs.isEmpty else { return }
+            if !shuffled && player.isShuffled { player.toggleShuffle() }
+            Task { await player.playAll(songs, shuffled: shuffled) }
         } label: {
             Label(LocalizedStringKey(shuffled ? "ui.player.shuffle" : "ui.common.play"),
                   systemImage: shuffled ? "shuffle" : "play.fill")
                 .font(.body.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .background(.quaternary, in: .rect(cornerRadius: 12))
+                .background(Color.red.opacity(0.14), in: .rect(cornerRadius: 12))
         }
         .buttonStyle(.borderless)
     }
@@ -155,6 +158,11 @@ struct CloudMusicView: View {
 
             if !isSearching {
                 storageSummary.listRowSeparator(.hidden)
+            } else if !rows.isEmpty {
+                Text(L10n.format("ui.common.search_result_count", rows.count))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .listRowSeparator(.hidden)
             }
             if !rows.isEmpty {
                 HStack(spacing: 12) {
@@ -172,8 +180,11 @@ struct CloudMusicView: View {
                         )
                     }
                 } label: {
-                    TrackRowView(song: item.simpleSong, showsArtwork: true,
-                                 secondaryMetadata: managingSpace ? item.artist + " · " + L10n.byteCount(item.fileSize) : nil)
+                    TrackRowView(
+                        song: item.simpleSong,
+                        showsArtwork: true,
+                        secondaryMetadata: managingSpace ? L10n.byteCount(item.fileSize) : nil
+                    )
                 }
                 .buttonStyle(.plain)
                 .disabled(cloud.isDeleting(item))
@@ -192,13 +203,15 @@ struct CloudMusicView: View {
             paginationFooter
         }
         .listStyle(.plain)
-        .libraryLoad(id: managingSpace ? true : nil) { _ in
+        .libraryLoad(id: managingSpace ? settings.cookie : nil) { _ in
             await cloud.loadRemaining()
         }
         .refreshable {
             await cloud.refresh(force: true)
             if isSearching {
                 await prepareSearchResults(debounced: false)
+            } else if managingSpace {
+                await cloud.loadRemaining()
             }
         }
         .overlay {
@@ -292,7 +305,10 @@ struct CloudMusicView: View {
                     if isSearching {
                         searchReloadToken += 1
                     } else {
-                        Task { await cloud.loadMore() }
+                        Task {
+                            if managingSpace { await cloud.loadRemaining() }
+                            else { await cloud.loadMore() }
+                        }
                     }
                 }
                 .buttonStyle(.bordered)

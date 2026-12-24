@@ -121,6 +121,7 @@ struct MeloXApp: App {
                 }
                 .onChange(of: scenePhase) {
                     guard scenePhase == .active else { return }
+                    player.recheckInterruptedPlayback()
                     Task {
                         await lyricsNotifications
                             .refreshAuthorizationStatus()

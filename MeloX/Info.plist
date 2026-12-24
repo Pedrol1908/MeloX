@@ -33,6 +33,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>MeowX reads the model of your connected headphones to show the matching icon in Now Playing.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>MeloX uses the microphone to identify nearby music on this device.</string>
 	<key>NSSupportsLiveActivities</key>

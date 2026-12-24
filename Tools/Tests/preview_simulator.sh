@@ -101,6 +101,29 @@ replace("MeloX/Features/Library/LibraryOverview.swift", "        .navigationTitl
 replace("MeloX/Features/Library/LibraryShelf.swift", "                    .padding(.top, 22)", """
                     .id("recent")
                     .padding(.top, 22)""")
+# Simulate the system route and the value returned by the accessory only.
+# The real model parser, active-route checks, UID cache and UI still run.
+replace("MeloX/Features/Player/NowPlaying/AudioOutputPort.swift",
+        "AVAudioSession.sharedInstance().currentRoute.outputs.map { AudioOutputPort($0) }",
+        "ListeningPreviewProbe.previewOutputs")
+replace("MeloX/Features/Player/NowPlaying/HeadphoneModelReader.swift",
+        "        requestModel(for: port)", """
+        let result = ListeningPreviewProbe.previewProduct.flatMap { HeadphoneIdentity.productModel($0) }
+            ?? ListeningPreviewProbe.previewModel.flatMap { HeadphoneIdentity.modelNumber($0) }
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(60))
+            guard let self, self.route?.uid == port.uid else { return }
+            self.finish(result)
+        }""")
+replace("MeloX/Features/Player/NowPlaying/NowPlayingAudioOutput.swift",
+        "        .onAppear { refresh() }", """
+        .onChange(of: output, initial: true) { _, value in ListeningPreviewProbe.observedOutput = value }
+        .onAppear { refresh() }""")
+replace("MeloX/Features/Cloud/CloudMusicView.swift", "            .fileImporter(", """
+            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("MeloXPreviewManage"))) { _ in
+                managingSpace = true
+            }
+            .fileImporter(""")
 # Switch the actual tab selection and push the real favorites route on top of
 # the playlists page. These hooks only exist in this disposable simulator app.
 replace("MeloX/App/ContentView.swift", "            .onChange(of: selectedTab) { _, tab in", """
@@ -164,6 +187,11 @@ extension PlayerStore {
         effectivePlaybackQuality = .lossless
     }
 
+    func clearPreviewPlaybackMode() {
+        repeatMode = .off
+        updateQueueModeIndicator()
+    }
+
     func installPreviewQueue() {
         let songs = MeloXDesignPreview.songs
         playbackQueue.replace(with: [songs[0], songs[1]], startingAt: 0)
@@ -172,8 +200,28 @@ extension PlayerStore {
     }
 
     var isPlayingLocalFile: Bool { isUsingDownloadedSource && currentPlaybackSource?.url.isFileURL == true }
+    var previewDecoderTime: TimeInterval { engine.currentPlaybackTime ?? 0 }
+    func previewInterrupt(disconnected: Bool = false, suspended: Bool = false) {
+        engine.onInterruptionBegan?(AudioSessionInterruptionBegan(
+            routeDisconnected: disconnected, wasSuspended: suspended, reason: nil
+        ))
+    }
+    func previewResume(_ signal: PlaybackInterruption.Signal) {
+        engine.onResumptionSignal?(signal)
+    }
+    func previewManualPause() { setLocalPlaybackIntent(false) }
 }
 """)
+# Exercise the actual audio deck and interruption callbacks with a local file.
+replace(session, "        // Consume at most once. A retry must get a fresh address, and we", """
+        if song.id == 81 {
+            return PlaybackSource(url: URL.documentsDirectory.appending(path: "interrupt.wav"),
+                                  bitrate: 1411200, format: "wav", quality: .standard)
+        }
+        // Consume at most once. A retry must get a fresh address, and we""")
+replace("MeloX/Core/Playback/Engine/AudioPlaybackEngine.swift",
+        "        return session.secondaryAudioShouldBeSilencedHint || session.isOtherAudioPlaying",
+        "        return ListeningPreviewProbe.otherAudioPlaying")
 for call, event in [
     ("return prepared.source", "reusedURL"),
     ("self.preparedStream = PreparedStream(", "readyURL"),
@@ -274,12 +322,13 @@ server=$!
 trap 'kill "$server" || true' EXIT
 xcrun simctl install "$device" "$app"
 docs="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents"
+cp build/fixtures/fixture.wav "$docs/interrupt.wav"
 export SIMCTL_CHILD_MELOX_LIBRARY_PREVIEW_ONLY="${MELOX_LIBRARY_PREVIEW_ONLY:-false}"
 launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/meloxout --stderr=/tmp/meloxerr "$device" "$bundle" -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN)
 echo "$launch"
 pid=$(echo "$launch"|awk '{print $2}')
 for i in {1..480}; do
-    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud artwork atmos-player paused atmos-lyrics scrub original atmos-settings queue playlist suggestions results; do
+    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud cloud-manage artwork headphones headphones-renamed headphones-beats headphones-max headphones-generic atmos-player paused atmos-lyrics scrub original atmos-settings queue playlist suggestions results; do
         if [[ ! -e "$docs/$name.done" ]] && grep -qs "^Capture $name$" "$docs/report.txt"; then
             xcrun simctl io "$device" screenshot "build/probe/$name.png"
             if [[ "$name" == library || "$name" == favorites || "$name" == suggestions ]]; then
@@ -357,10 +406,15 @@ import os, re
 r = Path("build/probe/report.txt").read_text()
 screens = ("library", "library-light", "pins", "recent", "favorites-light", "playlists", "albums",
            "favorites-gradient", "favorites-collage", "favorites-photo", "cover-settings", "search-tab",
-           "favorites-many", "favorites-nested", "cloud", "artwork", "paused", "queue", "scrub", "original",
-           "atmos-player", "atmos-lyrics", "atmos-settings")
-assert "Decorative badge default, persistence and reset checked" in r
+           "favorites-many", "favorites-nested", "cloud", "cloud-manage", "artwork", "paused", "queue", "scrub", "original",
+           "atmos-player", "atmos-lyrics", "atmos-settings", "headphones",
+           "headphones-max", "headphones-generic", "headphones-renamed", "headphones-beats")
+assert "Per-port rename, distinct devices" in r
 assert "Default, customized and reset navigation checked" in r
+assert "Interruption recovery and cancellation OK" in r
+assert "Hardware model and product ID checks OK" in r
+assert "Fixture output changes OK" in r
+assert "Decorative badge default, persistence and reset checked" in r
 assert "Favorites navigation OK" in r
 # An artwork-derived palette may override the system appearance in both captures.
 assert Path("build/probe/favorites.png").stat().st_size > 10000

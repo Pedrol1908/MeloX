@@ -1,4 +1,5 @@
 #if DEBUG && targetEnvironment(simulator)
+import AVFoundation
 import SwiftUI
 
 /// Runs only in the disposable simulator job. The host captures the entire
@@ -60,8 +61,8 @@ struct ListeningPreviewProbe: View {
         settings.playerVolumeControlMode = .independent
         checkBadgePreference()
         player.setPreviewPlaying(true)
+        await checkOutputRoutes()
         screen = 11
-        await capture("artwork")
         let originalQuality = settings.quality
         let cellularQuality = settings.cellularQuality
         settings.decorativeAtmosBadge = true
@@ -90,7 +91,9 @@ struct ListeningPreviewProbe: View {
         await capture("queue")
         player.clearManualUpcoming()
         precondition(player.queue.count == 5 && player.queueOrigin(at: 2) == .automatic)
+        player.clearPreviewPlaybackMode()
         if ProcessInfo.processInfo.environment["MELOX_LIBRARY_PREVIEW_ONLY"] == "true" {
+            await checkInterruptionRecovery()
             log("DONE")
             return
         }
@@ -130,6 +133,7 @@ struct ListeningPreviewProbe: View {
         await checkOnlinePlayback()
         await checkStallRecovery()
         await checkSuggestion()
+        await checkInterruptionRecovery()
         log("DONE")
     }
 
@@ -145,6 +149,183 @@ struct ListeningPreviewProbe: View {
         restored.resetPlayerSettings()
         precondition(!AppSettings(defaults: scratch).decorativeAtmosBadge)
         log("Decorative badge default, persistence and reset checked")
+    }
+
+    static var otherAudioPlaying = false
+
+    private func checkInterruptionRecovery() async {
+        let song = Song(id: 81, name: "Interruption fixture", artists: [], durationMS: 12000)
+        await player.play(song, in: [song])
+        for _ in 0..<50 where player.previewDecoderTime < 0.4 {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        let position = player.previewDecoderTime
+        log("Local audio before interrupt \(position)")
+        precondition(player.isPlaying && position > 0)
+        Self.otherAudioPlaying = true
+        player.previewInterrupt()
+        player.previewInterrupt()
+        player.previewInterrupt(suspended: true)
+        player.previewResume(.shouldResume)
+        try? await Task.sleep(for: .milliseconds(600))
+        precondition(!player.isPlaying)
+        Self.otherAudioPlaying = false
+        for _ in 0..<40 where player.previewDecoderTime < position + 0.3 {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        log("Decoder after interruption \(player.previewDecoderTime)")
+        precondition(player.isPlaying && player.previewDecoderTime >= position + 0.3)
+
+        player.previewInterrupt()
+        precondition(!player.isPlaying)
+        player.recheckInterruptedPlayback()
+        for _ in 0..<40 where !player.isPlaying {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        precondition(player.isPlaying)
+        player.previewInterrupt()
+        player.previewManualPause()
+        player.previewResume(.shouldResume)
+        precondition(!player.isPlaying)
+        player.togglePlayback()
+        try? await Task.sleep(for: .milliseconds(400))
+        precondition(player.isPlaying)
+        player.previewInterrupt(disconnected: true)
+        player.previewResume(.shouldResume)
+        try? await Task.sleep(for: .milliseconds(300))
+        precondition(!player.isPlaying)
+        log("Interruption recovery and cancellation OK")
+    }
+
+    static var previewOutputs: [AudioOutputPort] = [.init(.builtInSpeaker, "iPhone")]
+    static var observedOutput: NowPlayingAudioOutput.Output?
+    static var previewProduct: Data?
+    static var previewModel: Data?
+
+    private static func product(_ low: UInt8, vendor: UInt8 = 0x4C) -> Data {
+        Data([1, vendor, 0, low, 0x20, 0, 0])
+    }
+
+    private func checkDeviceInformation() {
+        typealias Device = (uid: String, name: String?)
+        let devices: [Device] = [("a", "Evening"), ("b", "Evening"), ("c", "Desk"), ("d", nil)]
+        func match(_ uid: String, _ name: String) -> String? {
+            HeadphoneIdentity.uniqueMatch(in: devices, routeUID: uid, routeName: name,
+                                          identifier: { $0.uid }, name: { $0.name })?.uid
+        }
+        precondition(match("A", "Renamed") == "a")
+        precondition(match("other", "Evening") == nil)
+        precondition(match("other", "  DESK  ") == "c")
+        precondition(match("other", "") == nil && match("", "Unmatched") == nil)
+        precondition(HeadphoneIdentity.modelNumber(Data(" A3063\0".utf8)) == "A3063")
+        precondition(HeadphoneIdentity.modelNumber(Data([0xff])) == nil)
+        precondition(HeadphoneIdentity.modelNumber(Data(repeating: 65, count: 129)) == nil)
+        precondition(HeadphoneIdentity.productModel(Self.product(0x27)) == "airpodspro3")
+        precondition(HeadphoneIdentity.productModel(Data([2, 0xac, 5, 0x0a, 0x20, 0, 0])) == "airpodsmax")
+        precondition(HeadphoneIdentity.productModel(Self.product(0x27, vendor: 0x42)) == nil)
+        precondition(HeadphoneIdentity.productModel(Self.product(0xff)) == nil)
+        precondition(HeadphoneIdentity.productModel(Data([1, 0x4c, 0, 0x27])) == nil)
+        precondition(AudioOutputPort.recognizedSymbol("X-A30639") == nil)
+        precondition(AudioOutputPort.recognizedSymbol("AirPodsPro1,3") == AudioOutputPort.pro3Symbol)
+        precondition(AudioOutputPort.recognizedSymbol("AirPods Pro 13") != AudioOutputPort.pro3Symbol)
+        log("Hardware model and product ID checks OK")
+    }
+
+    private func checkOutputRoutes() async {
+        precondition(settings.floatingLyrics.usesAirPlaySlot)
+        checkDeviceInformation()
+        let resolve = NowPlayingAudioOutput.presentation(for:)
+        let pro = UIImage(systemName: "airpods.pro.gen1") != nil ? "airpods.pro.gen1" : "airpodspro"
+        let pro3 = "airpods.pro.gen3"
+        let nativePro3 = UIImage(systemName: pro3) != nil
+        log("Pro symbols on this OS: earlier \(pro), native third generation \(nativePro3)")
+        for model in ["AirPods Pro 3", "AirPods Pro (第 3 代)", "A3063", "A3064", "A3065"] {
+            precondition(resolve([.init(.bluetoothA2DP, model)])?.symbol == pro3)
+        }
+        if nativePro3 {
+            func rendered(_ symbol: String) -> Data {
+                let size = CGSize(width: 80, height: 80)
+                return UIGraphicsImageRenderer(size: size).pngData { _ in
+                    UIImage(systemName: symbol)!.draw(in: CGRect(origin: .zero, size: size))
+                }
+            }
+            precondition(rendered(pro3) != rendered(pro))
+        }
+        precondition(resolve([]) == nil)
+        precondition(resolve([.init(.builtInReceiver, "iPhone"), .init(.headphones, "   ")]) == nil)
+        precondition(resolve([.init(.bluetoothHFP, "Headset"), .init(.bluetoothLE, "Headset")]) ==
+            NowPlayingAudioOutput.Output(name: "Headset", symbol: "headphones"))
+        precondition(resolve([.init(.airPlay, "Kitchen"), .init(.airPlay, "Desk")]) ==
+            NowPlayingAudioOutput.Output(name: "Kitchen · Desk", symbol: nil))
+        precondition(resolve([.init(.bluetoothA2DP, "我的 AirPods Pro 2")])?.symbol == pro)
+        precondition(resolve([.init(.bluetoothA2DP, "AIRPODS")])?.symbol == "airpods")
+        precondition(resolve([.init(.headphones, "有线耳机")])?.symbol == "headphones")
+        precondition(resolve([.init(.carAudio, "汽车")])?.symbol == "car.fill")
+        precondition(resolve([.init(.airPlay, "HomePod mini")])?.symbol == "homepodmini")
+        precondition(resolve([.init(.airPlay, "客厅")])?.symbol == nil)
+        let scratch = UserDefaults(suiteName: UUID().uuidString)!
+        let named = AudioOutputPort(.bluetoothA2DP, "Studio", uid: "pair-A", labels: ["A3063"])
+        precondition(named.deviceSymbol(defaults: scratch) == pro3)
+        precondition(named.cachedSymbol(defaults: scratch) == nil)
+        precondition(named.recordModel("A3063", defaults: scratch) == pro3)
+        let renamed = AudioOutputPort(.bluetoothA2DP, "Evening", uid: "pair-A")
+        precondition(renamed.deviceSymbol(defaults: scratch) == pro3)
+        let other = AudioOutputPort(.bluetoothA2DP, "Evening", uid: "pair-B")
+        precondition(other.deviceSymbol(defaults: scratch) == "headphones")
+        precondition(other.recordModel("A2512", defaults: scratch) == "beats.studiobuds")
+        precondition(renamed.deviceSymbol(defaults: scratch) == pro3)
+        let misleading = AudioOutputPort(.bluetoothA2DP, "AirPods Pro 3", uid: "pair-B")
+        precondition(misleading.deviceSymbol(defaults: scratch) == "beats.studiobuds")
+        precondition(misleading.recordModel("Unknown", defaults: scratch) == nil)
+        precondition(other.deviceSymbol(defaults: scratch) == "beats.studiobuds")
+        precondition(resolve([.init(.bluetoothA2DP, "AirPods 4")])?.symbol == "airpods.gen4")
+        precondition(resolve([.init(.bluetoothA2DP, "AirPods 3")])?.symbol == "airpods.gen3")
+        precondition(resolve([.init(.bluetoothA2DP, "Beats Studio Buds")])?.symbol == "beats.studiobuds")
+        precondition(resolve([.init(.bluetoothA2DP, "Beats Solo 4")])?.symbol == "beats.headphones")
+        precondition(resolve([.init(.bluetoothA2DP, "Powerbeats Pro 2")])?.symbol?.hasPrefix("beats.") == true)
+        precondition(resolve([.init(.bluetoothA2DP, "WF-1000XM5")])?.symbol?.hasPrefix("earbuds") == true)
+        precondition(resolve([.init(.airPlay, "午后听着海浪一起等晚风回来")])?.symbol == nil)
+        log("Per-port rename, distinct devices, AirPods, Beats and earbuds checked")
+        screen = 11
+        await capture("artwork")
+        precondition(Self.observedOutput == nil)
+
+        func changeOutput(_ port: AVAudioSession.Port, _ name: String, uid: String = "",
+                          product: Data? = nil, model: String? = nil) {
+            Self.previewProduct = product
+            Self.previewModel = model.map { Data($0.utf8) }
+            Self.previewOutputs = [.init(port, name, uid: uid)]
+            NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil)
+        }
+        changeOutput(.bluetoothA2DP, " AirPods Pro ")
+        await capture("headphones")
+        precondition(Self.observedOutput == NowPlayingAudioOutput.Output(name: "AirPods Pro", symbol: pro))
+        let alias = "午后听着海浪一起等晚风回来"
+        changeOutput(.bluetoothA2DP, alias, uid: "preview-pro3", product: Self.product(0x27))
+        await capture("headphones-renamed")
+        precondition(Self.observedOutput == NowPlayingAudioOutput.Output(name: "午后听着海浪一起等晚风回来", symbol: pro3))
+        changeOutput(.bluetoothA2DP, alias, uid: "preview-beats", model: "A2512")
+        await capture("headphones-beats")
+        precondition(Self.observedOutput?.symbol == "beats.studiobuds")
+        changeOutput(.bluetoothA2DP, "Evening", uid: "preview-pro3")
+        try? await Task.sleep(for: .milliseconds(400))
+        precondition(Self.observedOutput == NowPlayingAudioOutput.Output(name: "Evening", symbol: pro3))
+        changeOutput(.bluetoothA2DP, "AirPods Max", uid: "preview-max", product: Self.product(0x0a))
+        await capture("headphones-max")
+        precondition(Self.observedOutput == NowPlayingAudioOutput.Output(name: "AirPods Max", symbol: "airpodsmax"))
+        changeOutput(.bluetoothA2DP, "我的耳机", uid: "preview-unknown", product: Self.product(0xff))
+        await capture("headphones-generic")
+        precondition(Self.observedOutput == NowPlayingAudioOutput.Output(name: "我的耳机", symbol: "headphones"))
+        changeOutput(.bluetoothA2DP, "Late", uid: "preview-stale", model: "A3064")
+        try? await Task.sleep(for: .milliseconds(20))
+        changeOutput(.airPlay, "客厅音箱")
+        try? await Task.sleep(for: .milliseconds(500))
+        precondition(Self.observedOutput == NowPlayingAudioOutput.Output(name: "客厅音箱", symbol: "hifispeaker"))
+        changeOutput(.builtInSpeaker, "iPhone")
+        try? await Task.sleep(for: .milliseconds(500))
+        precondition(Self.observedOutput == nil)
+        log("Fixture output changes OK: speaker, AirPods Pro, AirPods Max, generic, AirPlay, speaker")
+        screen = 0
     }
 
     private func checkLibrary() async {
@@ -186,6 +367,8 @@ struct ListeningPreviewProbe: View {
         await capture("search-tab")
         screen = 12
         await capture("cloud")
+        NotificationCenter.default.post(name: Notification.Name("MeloXPreviewManage"), object: nil)
+        await capture("cloud-manage")
         screen = 0
     }
 

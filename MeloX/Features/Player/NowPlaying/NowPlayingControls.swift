@@ -386,14 +386,17 @@ struct NowPlayingVolumeControl: View {
 }
 
 struct AudioRoutePicker: UIViewRepresentable {
+    var usesDeviceIcon = false
+
     func makeUIView(context: Context) -> AVRoutePickerView {
-        let picker = AVRoutePickerView()
-        picker.tintColor = .white
-        picker.activeTintColor = .systemPink
-        return picker
+        AVRoutePickerView()
     }
 
-    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
+    func updateUIView(_ picker: AVRoutePickerView, context: Context) {
+        // Keep the real route picker in charge of taps and accessibility.
+        picker.tintColor = usesDeviceIcon ? .clear : .white
+        picker.activeTintColor = usesDeviceIcon ? .clear : .systemPink
+    }
 }
 
 private final class AlignedSystemVolumeView: MPVolumeView {
@@ -469,17 +472,14 @@ struct NowPlayingPageSelector: View {
                         accessibilityLabel: L10n.string("ui.settings.lyrics.title")
                     )
 
-                    Spacer()
-
-                    if settings.floatingLyrics.showsPlayerButton {
-                        FloatingLyricsButton()
+                    if settings.floatingLyrics.usesAirPlaySlot {
+                        NowPlayingAudioOutput()
+                    } else {
                         Spacer()
-                    } else if settings.floatingLyrics.usesAirPlaySlot {
-                        AudioRoutePicker()
-                            .frame(width: 44, height: 44)
-                            .scaleEffect(1.14)
-                            .opacity(0.7)
-                        Spacer()
+                        if settings.floatingLyrics.showsPlayerButton {
+                            FloatingLyricsButton()
+                            Spacer()
+                        }
                     }
 
                     pageButton(

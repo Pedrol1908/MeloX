@@ -142,6 +142,10 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
 
     func resumeInPlace() {
         wantsPlayback = true
+        if player?.state == .stopped, let position = currentPlaybackTime {
+            seek(to: position)
+            return
+        }
         player?.resume()
         if isReady { transition(to: .playing) }
     }

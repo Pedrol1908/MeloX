@@ -103,6 +103,9 @@ struct Downloads {
     let downloads = Downloads()
     let nowPlayingSession = Session()
     func cancelAutoMixPreparation() {}
+    struct Interruption { var pending = false }
+    var interruption = Interruption()
+    func cancelInterruptionRecovery() { interruption.pending = false }
     func resolveCurrentSongAudioAvailability(for song: Song, generation: Int) {}
     func resetBeatAnalysis() {}
     func updateNowPlayingState() {}
@@ -137,6 +140,16 @@ struct Downloads {
         progress = position
         reanchorPlaybackTimeline(to: position, rate: 0)
     }
+#if IOS_LISTEN_TOGETHER
+    func runInterruptedLookup() async -> Bool {
+        api.beforeResolution = { self.interruption.pending = true }
+        await loadCurrentSong(autoplay: true)
+        guard currentPlaybackSource != nil, engine.loadedAutoplay == nil, !isLoading else { return false }
+        api.beforeResolution = nil
+        await loadCurrentSong(autoplay: true)
+        return !interruption.pending && engine.loadedAutoplay == true
+    }
+#endif
     // SOURCE_METHODS
 }
 
@@ -183,6 +196,8 @@ struct Downloads {
         print("PASS: pause and resume during source resolution")
         let reportsCorrectly = await Store().runTransportCheck()
         if !reportsCorrectly { failures += 1 }
+        let handledInterruption = await Store().runInterruptedLookup()
+        if !handledInterruption { failures += 1 }
 #endif
         if failures > 0 { exit(1) }
         print("PASS: 16 song replacement / resume / pending seek scenarios")
@@ -192,6 +207,17 @@ struct Downloads {
 
 
 class SongSwitchTests(unittest.TestCase):
+    def test_interruption_recovery(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = Path(directory) / "interruption"
+            subprocess.run([
+                "swiftc", "-parse-as-library",
+                str(ROOT / "MeloX/Core/Playback/Session/PlaybackInterruption.swift"),
+                str(ROOT / "Tests/Playback/PlaybackInterruptionChecks.swift"),
+                "-o", str(executable)
+            ], check=True)
+            subprocess.run([str(executable)], check=True)
+
     def test_outgoing_progress_cannot_override_new_song_position(self):
         for app in ("MeloXDesktop", "MeloX"):
             with self.subTest(app=app), tempfile.TemporaryDirectory() as directory:
