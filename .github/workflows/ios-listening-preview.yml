@@ -1,7 +1,7 @@
 name: MeloX iOS listening preview
 on:
   push:
-    branches: [dev]
+    branches: ["26.6"]
   workflow_dispatch:
     inputs:
       mode:
