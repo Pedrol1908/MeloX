@@ -198,8 +198,12 @@ struct AlbumDetailView: View {
             ?? .fallback(prefersDarkAppearance: systemColorScheme == .dark)
     }
 
+    private var usesPhoneArtwork: Bool {
+        UIDevice.current.userInterfaceIdiom == .phone
+    }
+
     private var interfaceColorScheme: ColorScheme {
-        return UIDevice.current.userInterfaceIdiom == .phone ? .dark : resolvedPalette.colorScheme
+        usesPhoneArtwork ? .dark : resolvedPalette.colorScheme
     }
 
     private var artworkTransitionAnimation: Animation? {
@@ -251,8 +255,9 @@ struct AlbumDetailView: View {
             Menu {
                 NeteaseShareMenuContent(resource: .album(displayedAlbum))
             } label: {
-                MusicToolbarSymbol(systemName: "square.and.arrow.up")
+                MusicToolbarSymbol(systemName: "square.and.arrow.up", emphasizesCollectionAction: usesPhoneArtwork)
             }
+            .tint(usesPhoneArtwork ? Color.white : nil)
             .accessibilityLabel("ui.album.share")
             .accessibilityIdentifier("collection-toolbar-share")
 
@@ -298,8 +303,9 @@ struct AlbumDetailView: View {
                     Label("ui.common.refresh", systemImage: "arrow.clockwise")
                 }
             } label: {
-                MusicToolbarSymbol(systemName: "ellipsis")
+                MusicToolbarSymbol(systemName: "ellipsis", emphasizesCollectionAction: usesPhoneArtwork)
             }
+            .tint(usesPhoneArtwork ? Color.white : nil)
             .accessibilityLabel("ui.common.more")
             .accessibilityIdentifier("collection-toolbar-more")
         }

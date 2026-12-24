@@ -42,8 +42,8 @@ struct PlaylistTrackList: View {
                     .id(song.id)
 
                     if index != entries.last?.offset {
-                        Divider()
-                            .overlay(Color.primary.opacity(0.12))
+                        Color.primary.opacity(0.19)
+                            .frame(height: 1)
                             .padding(
                                 .leading,
                                 (showsArtwork ? 80 : 52)
@@ -137,14 +137,14 @@ struct PlaylistTrackRow: View {
 
                     VStack(alignment: .leading, spacing: 3) {
                         song.markedTitle
-                            .font(.body.weight(.medium))
+                            .font(.body.weight(usesWideTrackColumns ? .medium : .semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
 
                         if !usesWideTrackColumns {
                             Text(song.artistText)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.secondary)
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Color.primary.opacity(0.74))
                                 .lineLimit(1)
                         }
                     }
@@ -264,7 +264,8 @@ struct PlaylistTrackRow: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.body.weight(.semibold))
+                        .font(.body.weight(.heavy))
+                        .foregroundStyle(Color.primary.opacity(0.84))
                         .frame(width: 42, height: 44)
                         .contentShape(.rect)
                 }
@@ -272,8 +273,8 @@ struct PlaylistTrackRow: View {
             }
         }
         .padding(.leading, 20)
-        .padding(.trailing, 8)
-        .padding(.vertical, showsArtwork ? 4 : 9)
+        .padding(.trailing, usesWideTrackColumns ? 8 : 13)
+        .padding(.vertical, showsArtwork ? 4 : 8)
         .frame(minHeight: showsArtwork ? 56 : 60)
         .overlay(alignment: .leading) {
             if numberedAlbum && !isSelectingDownloads && library.contains(song: song) {

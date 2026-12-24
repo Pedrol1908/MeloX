@@ -226,19 +226,14 @@ private struct NowPlayingQualityMenu: View {
 /// Only the visual label changes. The menu and VoiceOver always read the source quality.
 private struct NowPlayingAtmosBadge: View {
     var body: some View {
-        HStack(spacing: 2.5) {
-            HStack(spacing: 1.5) {
-                UnevenRoundedRectangle(bottomTrailingRadius: 5, topTrailingRadius: 5, style: .circular)
-                    .frame(width: 6.25, height: 10)
-                UnevenRoundedRectangle(topLeadingRadius: 5, bottomLeadingRadius: 5, style: .circular)
-                    .frame(width: 6.25, height: 10)
-            }
-            Text(verbatim: "Dolby Atmos")
-                .font(.system(size: 13.5, weight: .regular, design: .rounded))
-                .tracking(-0.12)
-        }
-        .fixedSize()
-        .accessibilityHidden(true)
+        // One vector keeps the lettering and the double D aligned, even with Bold Text.
+        Image("NowPlayingAtmosWordmark")
+            .renderingMode(.template)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(width: 287.0 / 3.0, height: 13)
+            .offset(y: 1)
+            .accessibilityHidden(true)
     }
 }
 

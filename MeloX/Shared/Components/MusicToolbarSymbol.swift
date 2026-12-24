@@ -4,10 +4,13 @@ import SwiftUI
 struct MusicToolbarSymbol: View {
     let systemName: String
 
+    var emphasizesCollectionAction = false
+
     var body: some View {
         Image(systemName: systemName)
             .symbolRenderingMode(.monochrome)
-            .font(.system(size: 18, weight: .regular))
+            .font(.system(size: emphasizesCollectionAction ? 20 : 18,
+                          weight: emphasizesCollectionAction ? .bold : .regular))
             .imageScale(.medium)
             .frame(width: 26, height: 26, alignment: .center)
             .accessibilityHidden(true)

@@ -1,6 +1,7 @@
 #if DEBUG && targetEnvironment(simulator)
 import AVFoundation
 import SwiftUI
+import UIKit
 
 /// Runs only in the disposable simulator job. The host captures the entire
 /// display before advancing to the next state.
@@ -184,7 +185,14 @@ struct ListeningPreviewProbe: View {
         precondition(player.currentSong?.id == 83)
         screen = 14
         await capture("playlist-playing")
-        log("Playing row spectrum \(player.currentAudioSpectrum.overall), decoder \(player.previewDecoderTime)")
+        var samples = [Float]()
+        for _ in 0..<12 {
+            samples.append(player.currentAudioSpectrum.overall)
+            try? await Task.sleep(for: .milliseconds(45))
+        }
+        let range = (samples.max() ?? 0) - (samples.min() ?? 0)
+        log("Playing row spectrum \(player.currentAudioSpectrum.overall), decoder \(player.previewDecoderTime), variation \(range)")
+        precondition(range > 0, "The playing row did not receive changing levels")
         if player.isPlaying { player.togglePlayback() }
         await capture("playlist-paused")
         screen = 15
@@ -192,6 +200,7 @@ struct ListeningPreviewProbe: View {
     }
 
     private func checkBadgePreference() {
+        precondition(UIImage(named: "NowPlayingAtmosWordmark") != nil, "Missing Atmos artwork")
         let name = UUID().uuidString
         let scratch = UserDefaults(suiteName: name)!
         defer { scratch.removePersistentDomain(forName: name) }

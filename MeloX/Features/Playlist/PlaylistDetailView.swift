@@ -316,9 +316,12 @@ struct PlaylistDetailView: View {
             ?? .fallback(prefersDarkAppearance: systemColorScheme == .dark)
     }
 
+    private var usesPhoneArtwork: Bool {
+        UIDevice.current.userInterfaceIdiom == .phone && !prefersToplistLayout && !displayedPlaylist.isOfficialToplist
+    }
+
     private var interfaceColorScheme: ColorScheme {
-        if prefersToplistLayout || displayedPlaylist.isOfficialToplist { return resolvedPalette.colorScheme }
-        return UIDevice.current.userInterfaceIdiom == .phone ? .dark : resolvedPalette.colorScheme
+        usesPhoneArtwork ? .dark : resolvedPalette.colorScheme
     }
 
     private var artworkTransitionAnimation: Animation? {
@@ -386,8 +389,9 @@ struct PlaylistDetailView: View {
             Menu {
                 NeteaseShareMenuContent(resource: .playlist(playlist))
             } label: {
-                MusicToolbarSymbol(systemName: "square.and.arrow.up")
+                MusicToolbarSymbol(systemName: "square.and.arrow.up", emphasizesCollectionAction: usesPhoneArtwork)
             }
+            .tint(usesPhoneArtwork ? Color.white : nil)
             .accessibilityLabel(L10n.format("ui.common.share_named", collectionTitle))
             .accessibilityIdentifier("collection-toolbar-share")
 
@@ -432,8 +436,9 @@ struct PlaylistDetailView: View {
                     Label("ui.common.refresh", systemImage: "arrow.clockwise")
                 }
             } label: {
-                MusicToolbarSymbol(systemName: "ellipsis")
+                MusicToolbarSymbol(systemName: "ellipsis", emphasizesCollectionAction: usesPhoneArtwork)
             }
+            .tint(usesPhoneArtwork ? Color.white : nil)
             .accessibilityLabel("ui.common.more")
             .accessibilityIdentifier("collection-toolbar-more")
         }

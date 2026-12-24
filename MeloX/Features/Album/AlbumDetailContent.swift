@@ -85,8 +85,8 @@ struct AlbumDetailContent: View {
         var components = [album.genre?.nonemptyAlbumMetadata
                           ?? album.type?.nonemptyAlbumMetadata ?? L10n.string("ui.common.album")]
         if let releaseDate {
-            let year = Calendar.current.component(.year, from: releaseDate)
-            components.append(L10n.format("ui.common.year", year))
+            // Formatting the year as a number inserts a thousands separator.
+            components.append(releaseDate.formatted(.dateTime.year().locale(L10n.locale)))
         }
         return L10n.joined(
             components,

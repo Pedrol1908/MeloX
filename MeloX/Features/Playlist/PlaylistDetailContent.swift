@@ -235,9 +235,9 @@ struct StandardMusicCollectionDetailHero: View {
 
             if isAlbum, let descriptionText {
                 ExpandablePlaylistDescription(description: descriptionText, previewLines: 2)
-                    .padding(.bottom, 16)
+                    .padding(.bottom, 18)
             }
-            Divider().overlay(Color.primary.opacity(0.10)).padding(.horizontal, 20)
+            Color.primary.opacity(0.19).frame(height: 1).padding(.horizontal, 20)
         }
     }
 }
@@ -267,7 +267,7 @@ struct MusicCollectionPhoneHeader<Artwork: View, Actions: View>: View {
                 .padding(.horizontal, 24)
 
             Text(subtitle)
-                .font(compact ? .body.weight(.medium) : .title3.weight(.medium))
+                .font(compact ? .body.weight(.medium) : .title3.weight(.semibold))
                 .lineLimit(1)
                 .padding(.top, 3)
                 .padding(.horizontal, 20)
@@ -282,8 +282,8 @@ struct MusicCollectionPhoneHeader<Artwork: View, Actions: View>: View {
                              ? L10n.string("ui.album.hi_res_lossless") : quality.title)
                     }
                 }
-                .font(compact ? .footnote.weight(.medium) : .caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .font(compact ? .footnote.weight(.medium) : .caption.weight(.bold))
+                .foregroundStyle(Color.primary.opacity(compact ? 0.6 : 0.74))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .padding(.horizontal, 20)
@@ -291,10 +291,11 @@ struct MusicCollectionPhoneHeader<Artwork: View, Actions: View>: View {
             }
 
             actions()
-                .padding(.top, compact || !metadataText.isEmpty ? 17 : 15)
+                .padding(.top, compact ? 17 : (metadataText.isEmpty ? 15 : 16))
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, compact ? 14 : 30)
+        // The navigation bar already includes extra space below its controls.
+        .padding(.top, compact ? 14 : (metadataText.isEmpty ? 13 : 20))
         .padding(.bottom, compact ? 13 : (metadataText.isEmpty ? 23 : 15))
     }
 }
@@ -487,7 +488,7 @@ struct MusicCollectionActionBar<Trailing: View>: View {
                         }
                         Text("ui.common.play").lineLimit(1).minimumScaleFactor(0.7)
                     }
-                    .font(.body.weight(.bold))
+                    .font(.body.weight(.heavy))
                     .frame(maxWidth: 160, minHeight: 48)
                     .foregroundStyle(buttonInk ?? primaryActionForeground)
                     .background(primaryActionBackground, in: .capsule)
@@ -569,6 +570,7 @@ struct ExpandablePlaylistDescription: View {
     var previewLines = 3
 
     @State private var isExpanded = false
+    @ScaledMetric(relativeTo: .subheadline) private var previewLineHeight = 20.0
 
     var body: some View {
         Button {
@@ -576,14 +578,36 @@ struct ExpandablePlaylistDescription: View {
                 isExpanded.toggle()
             }
         } label: {
-            Text(
-                "\(description)  \(Text(isExpanded ? L10n.string("ui.common.collapse") : L10n.string("ui.common.more")).bold())"
-            )
+            if previewLines == 2 && !isExpanded {
+                // Keep More visible when an album note extends beyond the second line.
+                Text(description)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.primary.opacity(0.74))
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(2, reservesSpace: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .mask(alignment: .bottomTrailing) {
+                        Color.black.overlay(alignment: .bottomTrailing) {
+                            LinearGradient(colors: [.clear, .black, .black],
+                                           startPoint: .leading, endPoint: .trailing)
+                                .frame(width: previewLineHeight * 4, height: previewLineHeight)
+                                .blendMode(.destinationOut)
+                        }
+                        .compositingGroup()
+                    }
+                    .overlay(alignment: .bottomTrailing) {
+                        Text("ui.common.more").font(.footnote.weight(.heavy))
+                    }
+            } else {
+                Text(
+                    "\(description)  \(Text(isExpanded ? L10n.string("ui.common.collapse") : L10n.string("ui.common.more")).bold())"
+                )
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.leading)
                 .lineLimit(isExpanded ? nil : previewLines)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .buttonStyle(.plain)
         .padding(.horizontal, horizontalPadding)
