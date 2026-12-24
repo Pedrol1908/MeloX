@@ -11,6 +11,7 @@ struct MelismaLyricsSurface {
     let foreground: Color
     var allowsBlur = true
     var horizontalPadding: Double? = nil
+    var visibleCanvasRect: CGRect? = nil
     var isInterfaceHidden = false
     var onInterfaceVisibilityChange: ((Bool) -> Void)? = nil
     var onShareLyric: ((LyricLine) -> Void)? = nil
@@ -54,14 +55,14 @@ struct MelismaLyricsSurface {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    private static func melismaFontWeight(for weight: LyricsFontWeight) -> Double {
+    private static func melismaFontWeight(for weight: LyricsFontWeight) -> MelismaKit.LyricsFontWeight {
         switch weight {
-        case .light: -0.2
-        case .regular: 0.0
-        case .medium: 0.2
-        case .semibold: 0.4
-        case .bold: 0.6
-        case .heavy: 0.8
+        case .light: .light
+        case .regular: .regular
+        case .medium: .medium
+        case .semibold: .semibold
+        case .bold: .bold
+        case .heavy: .heavy
         }
     }
 
@@ -76,87 +77,76 @@ struct MelismaLyricsSurface {
         }
         var config = LyricsConfiguration()
         let profile = settings.appleMusicLyricsMotionProfile
-        config.fontName = LyricsConfiguration.systemFontName
-        #if os(iOS)
-        // Melisma positions each run using its font's ascent. Keep the same
-        // baseline for Latin and CJK and let Core Text supply missing glyphs.
-        config.fontNameCJK = nil
-        #else
-        config.fontNameCJK = "PingFang SC"
-        #endif
-        config.translationFontName = LyricsConfiguration.systemFontName
-        config.fontWeight = Self.melismaFontWeight(for: profile == nil ? settings.lyricsFontWeight : .heavy)
-        config.translationFontWeight = 0.2
-        config.motion.focusInterludeSlot = true
-        #if os(iOS)
-        // The player already applies the lyric advance to the playback clock.
-        // Follow the authored intervals and release each voice when it ends,
-        // while bridging brief inter-line breaths (<= 2.0s) so outgoing rows
-        // transition directly into the next line instead of shrinking/blurring
-        // in place before scrolling away.
-        config.timing.enabled = false
-        config.timing.bridgeShortGap = 1.8
-        config.preserveCompletedHighlight = false
-        config.horizontalPadding = horizontalPadding
-        config.lineWrapping = .automatic
-        config.tapHighlight = true
-        config.fontSize = settings.effectiveAppleMusicLyricsPrimaryFontSize
-        if profile != nil {
-            config.wordFadeWidth = 0.36
-            config.motion.highlightAnticipation = reduceMotion ? 0 : 0.075
-        }
-        // Match Apple Music's ~15pt interlude dots (rendered diameter is
-        // `fontSize * 0.3 * interludeDotScale * 0.7`) and promote mid-song
-        // interludes into the top focus slot.
-        config.interludeDotScale = profile == nil ? 2.25 : 1.95
-        config.alignAnchor = .top
-        config.alignPosition = profile != nil && horizontalPadding == 32 ? 0.06 : 0.075
-        config.springDuration = 0.50
-        config.springBounce = 0.34
-        config.motion.blurRadius = profile?.nonFocusedBlurRadius ?? settings.lyricsBlurIntensity
-        config.motion.maximumBlurRadius = profile?.maximumNonFocusedBlurRadius ?? (2 * settings.lyricsBlurIntensity)
-        // Lower overall intensity slightly for `.plusLighter` additive blending
-        // and recess non-focused rows to match Apple Music's depth hierarchy.
-        config.blendOpacity = 0.88
-        config.inactiveRowOpacity = profile == nil ? 0.90 : 0.80
-        // Give the 4-stage progressive blur ladder enough duration to show
-        // visible optical intermediate states on mobile.
-        config.motion.blurTransition = 0.40
-        #else
-        config.fontSize = settings.lyricsFontSize
-        config.interludeDotScale = 1.95
-        config.preserveCompletedHighlight = false
-        config.motion.blurRadius = profile?.nonFocusedBlurRadius ?? settings.lyricsBlurIntensity
-        config.motion.maximumBlurRadius = profile?.maximumNonFocusedBlurRadius ?? (2 * settings.lyricsBlurIntensity)
-        config.motion.blurTransition = profile?.focusBlurTransitionDuration ?? 0.12
-        #endif
-        config.showTranslation = settings.lyricsTranslationEnabled
-        config.showRomanization = settings.lyricsRomanizationEnabled
-        config.lineTimingOnly = !settings.lyricsWordByWord
-        config.spring = !reduceMotion
-        config.scale = !reduceMotion
-        config.blur = allowsBlur && !reduceMotion && config.motion.blurRadius > 0
-        config.glow = settings.lyricsGlowEnabled && !reduceMotion
-        // Preserve user-selected sizes and opacity in custom mode. In the
-        // preset, keep the translation subordinate to the sung line.
+        config.typography.fontWeight = Self.melismaFontWeight(for: profile == nil ? settings.lyricsFontWeight : .heavy)
+        // MeowX places the focus relative to the lyric viewport. Melisma 1.x
+        // otherwise shifts that position up another 64 points.
+        config.layout.focusOffset = 0
+        config.motion.focusesInterludeSlot = true
+        config.motion.compactsInterludeSlot = true
+        config.behavior.timing.preservesCompletedParallelHighlight = false
+        config.behavior.timing.highlightAnticipation = reduceMotion ? 0 : 0.12
         #if os(iOS)
         let typography = settings.appleMusicLyricsTypographyProfile
-        config.translationFontSize = typography?.translationFontSize
-            ?? (config.fontSize * settings.lyricsTranslationFontScale)
-        config.translationFontWeight = typography == nil ? 0.2 : Self.melismaFontWeight(for: .heavy)
+        let fontSize = settings.effectiveAppleMusicLyricsPrimaryFontSize
+        config.typography.secondaryFontSize = typography?.translationFontSize
+            ?? (fontSize * settings.lyricsTranslationFontScale)
+        config.typography.secondaryFontWeight = typography == nil ? .medium : .heavy
         let translationOpacity = typography == nil ? settings.lyricsTranslationOpacity : 0.48
+        // The playback clock already includes the user's lyric advance.
+        config.behavior.timing.isLeadInEnabled = false
+        config.behavior.timing.bridgeShortGap = 1.8
+        config.behavior.interaction.showsTapHighlight = true
+        config.layout.horizontalPadding = horizontalPadding
+        config.layout.lineWrapping = .automatic
+        config.layout.interludeDotScale = profile == nil ? 2.25 : 1.95
+        config.layout.focusAnchor = .top
+        config.layout.focusPosition = profile != nil && horizontalPadding == 32 ? 0.06 : 0.075
+        if profile != nil {
+            config.effects.wordFadeWidth = 0.36
+            config.behavior.timing.highlightAnticipation = reduceMotion ? 0 : 0.075
+        }
+        config.motion.springDuration = 0.50
+        config.motion.springBounce = 0.34
+        config.appearance.contentOpacity = 0.88
+        config.appearance.inactiveRowOpacity = profile == nil ? 0.90 : 0.80
+        config.effects.blurTransition = 0.40
+        // The SwiftUI mask follows the controls. Avoid fading the same rows twice.
+        config.effects.topEdgeFadeFraction = 0
+        config.effects.bottomEdgeFadeFraction = 0
+        if view.visibleCanvasRect != visibleCanvasRect { view.visibleCanvasRect = visibleCanvasRect }
         #else
-        config.translationFontSize = config.fontSize * (profile == nil ? settings.lyricsTranslationFontScale : 0.60)
+        let fontSize = settings.lyricsFontSize
+        config.typography.cjkFontFamily = "PingFang SC"
+        config.typography.secondaryFontWeight = .medium
+        config.typography.secondaryFontSize = fontSize * (profile == nil ? settings.lyricsTranslationFontScale : 0.60)
         let translationOpacity = profile == nil ? settings.lyricsTranslationOpacity : 0.42
+        config.layout.focusAnchor = .center
+        config.layout.focusPosition = 0.35
+        config.layout.interludeDotScale = 1.95
+        config.effects.blurTransition = profile?.focusBlurTransitionDuration ?? 0.12
         #endif
-        config.palette.mainActive = ink(1)
-        config.palette.mainInactive = ink(0.34)
-        config.palette.lineTimingInactive = config.palette.mainInactive
-        config.palette.translation = ink(translationOpacity)
-        config.palette.lineTimingSubInactive = config.palette.translation
-        config.palette.backgroundActive = ink(0.86)
-        config.palette.backgroundInactive = ink(0.55)
-        config.palette.backgroundKaraoke = ink(0.9)
+        config.typography.fontSize = fontSize
+        config.content.showsTranslation = settings.lyricsTranslationEnabled
+        config.content.showsRomanization = settings.lyricsRomanizationEnabled
+        config.effects.forcesLineTiming = !settings.lyricsWordByWord
+        config.motion.isSpringEnabled = !reduceMotion
+        config.effects.isInactiveRowScaleEnabled = !reduceMotion
+        config.effects.isEmphasisEnabled = !reduceMotion
+        config.effects.blurRadius = profile?.nonFocusedBlurRadius ?? settings.lyricsBlurIntensity
+        config.effects.maxBlurRadius = profile?.maximumNonFocusedBlurRadius ?? (2 * settings.lyricsBlurIntensity)
+        config.effects.isBlurEnabled = allowsBlur && !reduceMotion && config.effects.blurRadius > 0
+        config.effects.isGlowEnabled = settings.lyricsGlowEnabled && !reduceMotion
+
+        var palette = LyricsPalette.dark
+        palette.mainActive = ink(1)
+        palette.mainInactive = ink(0.34)
+        palette.lineTimingInactive = palette.mainInactive
+        palette.secondary = ink(translationOpacity)
+        palette.lineTimingSecondary = palette.secondary
+        palette.backgroundActive = ink(0.86)
+        palette.backgroundInactive = ink(0.55)
+        palette.backgroundKaraoke = ink(0.9)
+        config.appearance.palette = palette
         if view.configuration != config { view.configuration = config }
         // The renderer interpolates between the player's published clock samples.
         _ = player.progress
@@ -195,8 +185,10 @@ struct MelismaLyricsSurface {
         if wantsLongPress != state.hasLongPressHandler {
             state.hasLongPressHandler = wantsLongPress
             view.onLongPress = wantsLongPress ? { [weak state] event in
-                guard let state, state.lines.indices.contains(event.groupIndex) else { return }
-                let line = state.lines[event.groupIndex]
+                // Display groups can be reordered during timing repair.
+                guard let state, let id = event.sourceID, let index = Int(id),
+                      state.lines.indices.contains(index) else { return }
+                let line = state.lines[index]
                 guard line.text.count <= LyricsSelectionManager.defaultCharacterLimit else { return }
                 state.onShareLyric?(line)
             } : nil
@@ -205,8 +197,9 @@ struct MelismaLyricsSurface {
         let wantsSeek = settings.lyricsTapToSeek
         if wantsSeek != state.hasSeekHandler {
             state.hasSeekHandler = wantsSeek
-            view.onSeek = wantsSeek ? { [weak view, weak state] target in
+            view.onLineTap = wantsSeek ? { [weak view, weak state] event in
                 guard let state, let player = state.player else { return }
+                let target = event.seekTime
                 // Capture playing intent before `player.seek(to:)` transitions the
                 // engine into `.loading` (which transiently flips `isPlaying` false).
                 let wasPlaying = player.isPlaying || player.isLoading
@@ -232,7 +225,8 @@ struct MelismaLyricsSurface {
         // `.loading` seek buffer after tapping a lyric so rows do not briefly
         // unscale/expand and snap back.
         let playing = player.isPlaying || (player.isLoading && state.lyricTapRevision == player.seekRevision)
-        let duration = Double(player.currentSong?.durationMS ?? 0) / 1000
+        let duration = player.duration.isFinite && player.duration > 0
+            ? player.duration : Double(player.currentSong?.durationMS ?? 0) / 1000
         #if os(iOS)
         let policy = settings.lyricsInterlude.detectionPolicy
         let policyChanged = state.interludePolicy != policy
@@ -241,7 +235,7 @@ struct MelismaLyricsSurface {
         let policyChanged = state.countdownEnabled != settings.lyricsInterludeCountdownEnabled
         state.countdownEnabled = settings.lyricsInterludeCountdownEnabled
         #endif
-        if changed || policyChanged || state.duration != duration {
+        if changed || policyChanged {
             state.lines = lines
             state.duration = duration
             #if os(iOS)
@@ -256,6 +250,10 @@ struct MelismaLyricsSurface {
                 view.render(at: CACurrentMediaTime())
             }
         } else {
+            if state.duration != duration {
+                state.duration = duration
+                view.setMediaDuration(duration > 0 ? duration : nil)
+            }
             let seek = becameVisible || state.seekRevision != player.seekRevision
             let lyricTap = !becameVisible && seek && state.lyricTapRevision == player.seekRevision
             _ = view.synchronize(time: time, playing: playing, seek: seek, motion: lyricTap && !reduceMotion ? .cascade : .immediate)
@@ -269,7 +267,11 @@ struct MelismaLyricsSurface {
 
 #if os(iOS)
 extension MelismaLyricsSurface: UIViewRepresentable {
-    func makeUIView(context: Context) -> LyricsView { LyricsView(frame: .zero) }
+    func makeUIView(context: Context) -> LyricsView {
+        let view = LyricsView(frame: .zero)
+        view.defersSurfaceBlendToHost = true
+        return view
+    }
     func updateUIView(_ view: LyricsView, context: Context) { update(view, state: context.coordinator) }
     static func dismantleUIView(_ view: LyricsView, coordinator: Coordinator) { view.releaseRenderingResources() }
 }

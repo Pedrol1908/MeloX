@@ -1,5 +1,6 @@
 #if DEBUG && targetEnvironment(simulator)
 import AVFoundation
+import MelismaKit
 import SwiftUI
 import UIKit
 
@@ -62,6 +63,9 @@ struct ListeningPreviewProbe: View {
 
     private func run() async {
         settings.lyricsStyle = .appleMusic
+        settings.usesMelismaRenderer = true
+        settings.lyricsTapToSeek = true
+        checkLyricTimeline()
         settings.lyricsTranslationEnabled = true
         settings.appleMusicLyricsInterfaceAutoHideDelay = 15
         settings.automaticallyCachesFrequentlyPlayedSongs = true
@@ -85,6 +89,7 @@ struct ListeningPreviewProbe: View {
         player.setPreviewPlaying(true)
         screen = 1
         await capture("atmos-lyrics")
+        checkLyricSurface(translated: true)
         NotificationCenter.default.post(name: Notification.Name("PreviewDrag"), object: true)
         await capture("dragging")
         NotificationCenter.default.post(name: Notification.Name("PreviewDrag"), object: false)
@@ -95,7 +100,18 @@ struct ListeningPreviewProbe: View {
         await capture("scrub")
         settings.lyricsTranslationEnabled = false
         await capture("original")
+        checkLyricSurface(translated: false)
+        let previous = lyrics.lyrics
+        lyrics.setPreviewLines([
+            LyricLine(time: 0, duration: 32, text: "制作人员"),
+            LyricLine(time: 32, duration: 10, text: "录音：Major Yao", translation: "Recording engineer"),
+            LyricLine(time: 42, duration: 10, text: "混音：Studio A"),
+            LyricLine(time: 52, text: "母带：Studio B")
+        ])
         settings.lyricsTranslationEnabled = true
+        await capture("lyrics-mixed")
+        checkLyricSurface(translated: true)
+        lyrics.setPreviewLines(previous)
         player.setPreviewPlaying(false)
         settings.decorativeAtmosBadge = true
         screen = 13
@@ -197,6 +213,57 @@ struct ListeningPreviewProbe: View {
         await capture("playlist-paused")
         screen = 15
         await capture("album-detail")
+    }
+
+    private func checkLyricTimeline() {
+        let first = LyricLine(
+            time: 4, duration: 2, text: "你好",
+            syllables: [
+                LyricSyllable(text: "你", startTime: 4, endTime: 5),
+                LyricSyllable(text: "好", startTime: 5, endTime: 6)
+            ],
+            romanization: "ni hao", translation: "hello",
+            agent: LyricAgent(identifier: "b", displayName: "B", kind: .person, alignment: .flipped),
+            backgroundVocal: LyricBackgroundVocal(
+                time: 5, duration: 1, text: "oh", syllables: [], translation: nil, position: .afterPrimary
+            )
+        )
+        let last = LyricLine(time: 20, timingKind: .lineSynchronized, text: "尾声")
+        let document = LyricsDocument(lines: [first, last], duration: 0, interludes: [])
+        precondition(document.mediaDuration == nil && document.effectiveTimingMode == .word)
+        let lead = document.groups[0]
+        precondition(lead.main.isDuet && lead.background?.isBackground == true)
+        precondition(lead.main.words[1].range.start == 5 && lead.main.range.end == 6)
+        precondition(lead.main.translations.first?.text == "hello")
+        precondition(lead.main.romanizations.first?.text == "ni hao")
+        precondition(document.groups[1].main.range.end == nil)
+        var config = LyricsConfiguration()
+        config.behavior.timing.isLeadInEnabled = false
+        let cues = LyricsCueSheet(document: document, configuration: config, mediaDuration: 40)
+        precondition(cues.seekTime(forGroup: 0) == 4 && cues.seekTime(forGroup: 1) == 20)
+        precondition(cues.seekTime(forGroup: 2) == nil && cues.groups[1].main.range.end == 40)
+        precondition(cues.interludes.contains { $0.anchor == 0 } && cues.outroRange == nil)
+        log("Melisma timing OK: words, duet, backing, translation, romanization, seek, interlude, late duration")
+    }
+
+    private func checkLyricSurface(translated: Bool) {
+        func findSurface(in root: UIView) -> MelismaKit.LyricsView? {
+            if let view = root as? MelismaKit.LyricsView, view.automaticDisplayUpdates { return view }
+            for child in root.subviews {
+                if let view = findSurface(in: child) { return view }
+            }
+            return nil
+        }
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        guard let view = windows.compactMap({ findSurface(in: $0) }).first, let frame = view.lastFrame else {
+            preconditionFailure("No rendered Melisma lyrics in the player")
+        }
+        let config = view.configuration
+        precondition(view.document?.groups.count == lyrics.lyrics.count && !frame.groups.isEmpty)
+        precondition(view.onLineTap != nil && view.seekTime(forGroup: 1) == lyrics.lyrics[1].time)
+        precondition(config.content.showsTranslation == translated && config.layout.focusOffset == 0)
+        precondition(view.defersSurfaceBlendToHost && config.effects.topEdgeFadeFraction == 0)
+        log("Melisma frame OK: translated \(translated), focus \(frame.timeline.focus), rows \(frame.groups.count), canvas \(view.visibleCanvasRect?.height ?? view.bounds.height)/\(view.bounds.height)")
     }
 
     private func checkBadgePreference() {

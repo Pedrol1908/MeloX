@@ -1077,8 +1077,8 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/kmgcc/melismakit.git";
 			requirement = {
-				kind = upToNextMinorVersion;
-				minimumVersion = 0.5.2;
+				kind = exactVersion;
+				version = 1.2.0;
 			};
 		};
 		ADED00000000000000000003 /* XCRemoteSwiftPackageReference "mqtt-nio" */ = {

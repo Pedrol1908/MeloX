@@ -197,6 +197,8 @@ struct NowPlayingLyricsPage: View {
 /// `highlightedLyricID` changes in `NowPlayingLyricsPage` so SwiftUI skips
 /// re-evaluating the masked `GeometryReader` subtree on every lyric line switch.
 private struct MelismaLyricsPageContent: View, Equatable {
+    @State private var canTrimCanvas = true
+    private static let maskDuration: TimeInterval = 0.28
     @Environment(PlayerStore.self) private var player
     @Environment(AppSettings.self) private var settings
 
@@ -237,6 +239,9 @@ private struct MelismaLyricsPageContent: View, Equatable {
             )
             let bottomClear: CGFloat = isInterfaceHidden ? 1.0 : visibleRatio
             let bottomOpaque: CGFloat = isInterfaceHidden ? 0.92 : visibleRatio * 0.84
+            // Only trim the fully transparent area below the gradient. The
+            // view keeps its full layout height for scrolling and hit testing.
+            let visibleRect = CGRect(x: 0, y: 0, width: proxy.size.width, height: viewportHeight * bottomClear)
             MelismaLyricsSurface(
                 lines: lyrics,
                 player: player,
@@ -244,6 +249,7 @@ private struct MelismaLyricsPageContent: View, Equatable {
                 active: isActive,
                 foreground: .white,
                 horizontalPadding: presentation == .portrait ? 32 : 20,
+                visibleCanvasRect: canTrimCanvas && bottomClear < 1 ? visibleRect : nil,
                 isInterfaceHidden: isInterfaceHidden,
                 onInterfaceVisibilityChange: onInterfaceVisibilityChange,
                 onShareLyric: onShareLyric
@@ -255,11 +261,23 @@ private struct MelismaLyricsPageContent: View, Equatable {
                     bottomClear: bottomClear
                 )
                 .animation(
-                    reduceMotion ? nil : .easeInOut(duration: 0.28),
+                    reduceMotion ? nil : .easeInOut(duration: Self.maskDuration),
                     value: isInterfaceHidden
                 )
             )
             .blendMode(.plusLighter)
+            .task(id: isInterfaceHidden) {
+                // Expand before revealing lyrics. Shrink only after the
+                // controls have finished covering them again.
+                if isInterfaceHidden {
+                    canTrimCanvas = false
+                } else if !canTrimCanvas {
+                    if !reduceMotion {
+                        try? await Task.sleep(for: .seconds(Self.maskDuration))
+                    }
+                    if !Task.isCancelled { canTrimCanvas = true }
+                }
+            }
             .onAppear { onInitialFocusPrepared?() }
         }
         .padding(.horizontal, presentation == .portrait ? -32 : 0)

@@ -17,6 +17,9 @@ def replace(file, before, after):
 
 replace("MeloX/App/MeloXApp.swift", "ContentView(initialTab: settings.launchTab)", "ListeningPreviewProbe()")
 Path("MeloX/App/ListeningPreviewProbe.swift").write_text(Path("Tools/Tests/ListeningPreviewProbe.swift").read_text())
+replace("MeloX/Core/Lyrics/LyricsStore.swift", "final class LyricsStore {", """final class LyricsStore {
+    func setPreviewLines(_ lines: [LyricLine]) { lyrics = lines }
+""")
 replace("MeloX/App/DesignPreviewSupport.swift", "LyricLine(time: Double(index * 12), duration: 12, text: text)", """
                 let translations = ["Let the music stay with you", "Through the afternoon", "Hold on to the melody",
                                     "Between each breath", "Hear your own voice", "Let today slow down"]
@@ -362,7 +365,7 @@ launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/melox
 echo "$launch"
 pid=$(echo "$launch"|awk '{print $2}')
 for i in {1..480}; do
-    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud cloud-manage artwork headphones headphones-renamed headphones-beats headphones-max headphones-generic atmos-player paused atmos-lyrics scrub original atmos-settings queue playlist suggestions results dragging playlist-playing playlist-paused album-detail; do
+    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud cloud-manage artwork headphones headphones-renamed headphones-beats headphones-max headphones-generic atmos-player paused atmos-lyrics scrub original lyrics-mixed atmos-settings queue playlist suggestions results dragging playlist-playing playlist-paused album-detail; do
         if [[ ! -e "$docs/$name.done" ]] && grep -qs "^Capture $name$" "$docs/report.txt"; then
             xcrun simctl io "$device" screenshot "build/probe/$name.png"
             if [[ "$name" == library || "$name" == favorites || "$name" == suggestions ]]; then
@@ -441,7 +444,7 @@ r = Path("build/probe/report.txt").read_text()
 screens = ("library", "library-light", "pins", "recent", "favorites-light", "playlists", "albums",
            "favorites-gradient", "favorites-collage", "favorites-photo", "cover-settings", "search-tab",
            "favorites-many", "favorites-nested", "cloud", "cloud-manage", "artwork", "paused", "queue", "scrub", "original",
-           "atmos-player", "atmos-lyrics", "atmos-settings", "headphones",
+           "atmos-player", "atmos-lyrics", "lyrics-mixed", "atmos-settings", "headphones",
            "dragging", "playlist-playing", "playlist-paused", "album-detail",
            "headphones-max", "headphones-generic", "headphones-renamed", "headphones-beats")
 assert "Per-port rename, distinct devices" in r
@@ -450,6 +453,8 @@ assert "Interruption recovery and cancellation OK" in r
 assert "Hardware model and product ID checks OK" in r
 assert "Up Next preserved playback order and reordered mixed sources" in r
 assert "Playing row spectrum" in r
+assert "Melisma timing OK" in r
+assert r.count("Melisma frame OK: translated true") == 2 and "Melisma frame OK: translated false" in r
 assert "Fixture output changes OK" in r
 assert "Decorative badge default, persistence and reset checked" in r
 assert "Favorites navigation OK" in r

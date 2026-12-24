@@ -10,23 +10,35 @@ extension LyricsDocument {
             uniquingKeysWith: max
         )
         let groups = lines.enumerated().map { index, line in
-            let nextStart = index + 1 < lines.count ? lines[index + 1].time : duration
+            let next = index + 1 < lines.count ? lines[index + 1] : nil
             func makeLine(_ lyric: LyricLine, background: Bool = false) -> MelismaKit.LyricLine {
-                var end = lyric.duration.map { lyric.time + $0 } ?? nextStart
-                if !background, index + 1 < lines.count, let gap = gapStarts[lines[index + 1].id] {
-                    end = min(end, gap)
+                let durationEnd = lyric.duration.flatMap { $0.isFinite && $0 > 0 ? lyric.time + $0 : nil }
+                let wordEnd = lyric.syllables.map(\.endTime).filter { $0.isFinite && $0 > lyric.time }.max()
+                // Leave open ends to Melisma. A later duration update can then
+                // close the final line without rebuilding the entire document.
+                var end = durationEnd ?? wordEnd ?? next?.time
+                var estimated = durationEnd == nil && wordEnd == nil
+                #if os(iOS)
+                if lyric.timingKind == .lineSynchronized { estimated = true }
+                #endif
+                if !background, let next, let gap = gapStarts[next.id], gap < (end ?? next.time) {
+                    end = gap
+                    estimated = true
                 }
-                end = max(lyric.time + 0.01, end, lyric.syllables.map(\.endTime).max() ?? 0)
-                let range = LyricRange(lyric.time, end)
+                let range = LyricRange(lyric.time, end.map { max(lyric.time + 0.01, $0, wordEnd ?? 0) })
                 let words = lyric.syllables.enumerated().map { i, word in
-                    LyricWord(id: String(i), text: word.text, range: LyricRange(word.startTime, word.endTime))
+                    LyricWord(sourceID: String(i), text: word.text, range: LyricRange(word.startTime, word.endTime))
                 }
-                return MelismaKit.LyricLine(id: "\(index)-\(background)", range: range,
-                                            words: words.isEmpty ? [LyricWord(id: "0", text: lyric.text, range: range)] : words,
-                                            translations: lyric.translation.map { [LyricTextLayer(language: "zh-Hans", text: $0)] } ?? [],
-                                            romanizations: lyric.romanization.map { [LyricTextLayer(language: "", text: $0)] } ?? [],
-                                            isWordTimed: !words.isEmpty, isBackground: background,
-                                            isDuet: lyric.agent?.alignment == .flipped, agent: lyric.agent?.identifier ?? "")
+                return MelismaKit.LyricLine(
+                    sourceID: background ? "\(index)-bg" : String(index),
+                    range: range,
+                    words: words.isEmpty ? [LyricWord(sourceID: "0", text: lyric.text, range: range)] : words,
+                    translations: lyric.translation.map { [LyricTextLayer(language: "zh-Hans", text: $0)] } ?? [],
+                    romanizations: lyric.romanization.map { [LyricTextLayer(text: $0)] } ?? [],
+                    isWordTimed: !words.isEmpty, isBackground: background,
+                    isDuet: lyric.agent?.alignment == .flipped, agent: lyric.agent?.identifier ?? "",
+                    isEndEstimated: estimated
+                )
             }
             let backing = line.backgroundVocal.map { vocal in
                 makeLine(LyricLine(time: vocal.time, duration: vocal.duration, text: vocal.text,
@@ -34,7 +46,10 @@ extension LyricsDocument {
             }
             return LyricGroup(main: makeLine(line), background: backing)
         }
-        self.init(groups: groups, title: "", duration: max(duration, groups.last?.main.range.end ?? 0),
-                  diagnostics: [], timingMode: lines.contains(where: \.isSyllableSynced) ? .word : .line)
+        self.init(
+            groups: groups,
+            mediaDuration: duration.isFinite && duration > 0 ? duration : nil,
+            declaredTimingMode: lines.contains(where: \.isSyllableSynced) ? .word : .line
+        )
     }
 }
