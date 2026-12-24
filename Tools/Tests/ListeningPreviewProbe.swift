@@ -55,6 +55,7 @@ struct ListeningPreviewProbe: View {
         await checkLibrary()
         await checkOutputRoutes()
         if ProcessInfo.processInfo.environment["MELOX_LIBRARY_PREVIEW_ONLY"] == "true" {
+            await checkInterruptionRecovery()
             log("DONE")
             return
         }
@@ -99,7 +100,54 @@ struct ListeningPreviewProbe: View {
         await checkOnlinePlayback()
         await checkStallRecovery()
         await checkSuggestion()
+        await checkInterruptionRecovery()
         log("DONE")
+    }
+
+    static var otherAudioPlaying = false
+
+    private func checkInterruptionRecovery() async {
+        let song = Song(id: 81, name: "Interruption fixture", artists: [], durationMS: 12000)
+        await player.play(song, in: [song])
+        for _ in 0..<50 where player.previewDecoderTime < 0.4 {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        let position = player.previewDecoderTime
+        log("Local audio before interrupt \(position)")
+        precondition(player.isPlaying && position > 0)
+        Self.otherAudioPlaying = true
+        player.previewInterrupt()
+        player.previewInterrupt()
+        player.previewInterrupt(suspended: true)
+        player.previewResume(.shouldResume)
+        try? await Task.sleep(for: .milliseconds(600))
+        precondition(!player.isPlaying)
+        Self.otherAudioPlaying = false
+        for _ in 0..<40 where player.previewDecoderTime < position + 0.3 {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        log("Decoder after interruption \(player.previewDecoderTime)")
+        precondition(player.isPlaying && player.previewDecoderTime >= position + 0.3)
+
+        player.previewInterrupt()
+        precondition(!player.isPlaying)
+        player.recheckInterruptedPlayback()
+        for _ in 0..<40 where !player.isPlaying {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        precondition(player.isPlaying)
+        player.previewInterrupt()
+        player.previewManualPause()
+        player.previewResume(.shouldResume)
+        precondition(!player.isPlaying)
+        player.togglePlayback()
+        try? await Task.sleep(for: .milliseconds(400))
+        precondition(player.isPlaying)
+        player.previewInterrupt(disconnected: true)
+        player.previewResume(.shouldResume)
+        try? await Task.sleep(for: .milliseconds(300))
+        precondition(!player.isPlaying)
+        log("Interruption recovery and cancellation OK")
     }
 
     static var previewOutputs: [AudioOutputPort] = [.init(.builtInSpeaker, "iPhone")]

@@ -224,7 +224,10 @@ final class PlayerStore {
     private var hasRestoredPlayback = false
 
     @ObservationIgnored
-    private var shouldResumeAfterInterruption = false
+    private var interruption = PlaybackInterruption()
+
+    @ObservationIgnored
+    private var interruptionCheck: Task<Void, Never>?
 
     @ObservationIgnored
     private var lastPersistedSecond = -1
@@ -458,6 +461,7 @@ final class PlayerStore {
             )
         }
 
+        cancelInterruptionRecovery()
         if !songChanged, isResolvingSource {
             currentLoadShouldAutoplay = shouldPlay
             let clamped = clampedPlaybackPosition(targetProgress)
@@ -776,6 +780,7 @@ final class PlayerStore {
     }
 
     private func setLocalPlaybackIntent(_ shouldPlay: Bool) {
+        cancelInterruptionRecovery()
         currentLoadShouldAutoplay = shouldPlay
         if shouldPlay {
             playbackIssue = nil
@@ -1301,6 +1306,7 @@ final class PlayerStore {
         queueChanged: Bool = false
     ) async {
         guard let song = playbackQueue.currentSong else { return }
+        cancelInterruptionRecovery()
         let formerSongID = currentSong?.id
         if song.id != formerSongID {
             playbackRecoveryAttempts = 0
@@ -1373,6 +1379,13 @@ final class PlayerStore {
             isResolvingSource = false
             currentPlaybackSource = source
             effectivePlaybackQuality = source.quality
+            // Loading the decoder activates the audio session even for paused
+            // items. Keep the resolved source until the interruption clears.
+            if interruption.pending {
+                isLoading = false
+                updateNowPlayingState()
+                return
+            }
             let shouldAutoplay = currentLoadShouldAutoplay
             let resolvedStartPosition = estimatedProgress()
             await engine.load(
@@ -1384,6 +1397,7 @@ final class PlayerStore {
             return
         } catch {
             guard generation == loadGeneration, currentSong?.id == song.id else { return }
+            cancelInterruptionRecovery()
             isResolvingSource = false
             isLoading = false
             isPlaying = false
@@ -1456,6 +1470,7 @@ final class PlayerStore {
     }
 
     private func handlePlaybackEnded() async {
+        cancelInterruptionRecovery()
         recordCurrentPlayback(completed: true)
         if repeatMode == .one {
             hasRecordedCurrentStart = false
@@ -1468,6 +1483,12 @@ final class PlayerStore {
 
     private func handleEngineFailure(_ error: Error) async {
         if isResolvingSource {
+            return
+        }
+        if interruption.pending, currentPlaybackSource != nil {
+            // A session interruption can stop the decoder. Do not discard a
+            // valid download or open another stream while audio is unavailable.
+            engine.unload()
             return
         }
         if let playbackError = error as? AudioPlaybackError,
@@ -1520,6 +1541,7 @@ final class PlayerStore {
     }
 
     private func stopAtQueueEnd() {
+        cancelInterruptionRecovery()
         cancelAutoMixPreparation()
         engine.pause()
         engine.seek(to: 0)
@@ -1601,11 +1623,12 @@ final class PlayerStore {
         engine.onInterruptionBegan = { [weak self] event in
             self?.handleAudioInterruptionBegan(event)
         }
-        engine.onInterruptionEnded = { [weak self] shouldResume in
-            self?.handleAudioInterruptionEnded(shouldResume: shouldResume)
+        engine.onResumptionSignal = { [weak self] signal in
+            self?.checkInterruptionRecovery(signal)
         }
         engine.onOutputDeviceDisconnected = { [weak self] in
-            self?.shouldResumeAfterInterruption = false
+            self?.cancelInterruptionRecovery()
+            self?.currentLoadShouldAutoplay = false
         }
     }
 
@@ -1629,16 +1652,75 @@ final class PlayerStore {
            !event.routeDisconnected, !event.wasSuspended {
             return
         }
-        shouldResumeAfterInterruption =
-            !event.routeDisconnected && isPlaying
+        if event.wasSuspended && !event.routeDisconnected {
+            // This delayed notice can arrive after the user already restarted playback.
+            checkInterruptionRecovery(.check)
+            return
+        }
+        let wantsPlayback = isPlaying || engine.expectsPlaybackToContinue
+            || (isResolvingSource && currentLoadShouldAutoplay)
+        interruption.begin(
+            wantsPlayback: wantsPlayback && currentSong != nil && playbackIssue == nil,
+            disconnected: event.routeDisconnected
+        )
+        currentLoadShouldAutoplay = false
         engine.pause()
+        if !isResolvingSource { isLoading = false }
+        updateNowPlayingState()
+        checkInterruptionRecovery(.check)
     }
 
-    private func handleAudioInterruptionEnded(shouldResume: Bool) {
-        if shouldResume, shouldResumeAfterInterruption {
-            engine.play()
+    func recheckInterruptedPlayback() {
+        checkInterruptionRecovery(.foreground)
+    }
+
+    private func cancelInterruptionRecovery() {
+        interruptionCheck?.cancel()
+        interruptionCheck = nil
+        interruption.cancel()
+    }
+
+    private func checkInterruptionRecovery(_ signal: PlaybackInterruption.Signal) {
+        interruptionCheck?.cancel()
+        interruptionCheck = nil
+        guard interruption.pending else { return }
+        if attemptInterruptionRecovery(signal) || !interruption.pending { return }
+
+        // iOS may suspend us after a few seconds. A new system notification
+        // or foreground transition rechecks the ticket without a keep-alive.
+        interruptionCheck = Task { @MainActor [weak self] in
+            for index in 0..<32 {
+                do {
+                    try await Task.sleep(for: .milliseconds(index < 8 ? 400 : 2_000))
+                } catch { return }
+                guard let self, !Task.isCancelled, self.interruption.pending else { return }
+                if self.attemptInterruptionRecovery(.check) { return }
+            }
         }
-        shouldResumeAfterInterruption = false
+    }
+
+    private func attemptInterruptionRecovery(_ signal: PlaybackInterruption.Signal) -> Bool {
+        guard interruption.ready(signal, otherAudio: engine.otherAudioPlaying,
+                                 now: ProcessInfo.processInfo.systemUptime) else { return false }
+        if isResolvingSource {
+            // The existing lookup will continue with the restored play intent.
+            currentLoadShouldAutoplay = true
+        } else if engine.hasCurrentItem {
+            guard engine.resumeInPlace() else { return false }
+            currentLoadShouldAutoplay = true
+        } else if let source = currentPlaybackSource {
+            let generation = loadGeneration
+            currentLoadShouldAutoplay = true
+            isLoading = true
+            Task { @MainActor [weak self] in
+                guard let self, self.loadGeneration == generation,
+                      self.currentLoadShouldAutoplay, !self.interruption.pending else { return }
+                await self.engine.load(source, startAt: self.estimatedProgress(), autoplay: true)
+            }
+        }
+        cancelInterruptionRecovery()
+        updateNowPlayingState()
+        return true
     }
 
     private func handlePlaybackClockSample(
@@ -2214,6 +2296,7 @@ final class PlayerStore {
 
         loadGeneration += 1
         let generation = loadGeneration
+        cancelInterruptionRecovery()
         currentSong = context.incomingSong
         resolveCurrentSongAudioAvailability(
             for: context.incomingSong,

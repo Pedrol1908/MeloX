@@ -168,8 +168,28 @@ for call, event in [
 session.write_text(s[:a] + body + s[b:] + """
 extension PlayerStore {
     var isPlayingLocalFile: Bool { isUsingDownloadedSource && currentPlaybackSource?.url.isFileURL == true }
+    var previewDecoderTime: TimeInterval { engine.currentPlaybackTime ?? 0 }
+    func previewInterrupt(disconnected: Bool = false, suspended: Bool = false) {
+        engine.onInterruptionBegan?(AudioSessionInterruptionBegan(
+            routeDisconnected: disconnected, wasSuspended: suspended, reason: nil
+        ))
+    }
+    func previewResume(_ signal: PlaybackInterruption.Signal) {
+        engine.onResumptionSignal?(signal)
+    }
+    func previewManualPause() { setLocalPlaybackIntent(false) }
 }
 """)
+# Exercise the actual audio deck and interruption callbacks with a local file.
+replace(session, "        // Consume at most once. A retry must get a fresh address, and we", """
+        if song.id == 81 {
+            return PlaybackSource(url: URL.documentsDirectory.appending(path: "interrupt.wav"),
+                                  bitrate: 1411200, format: "wav", quality: .standard)
+        }
+        // Consume at most once. A retry must get a fresh address, and we""")
+replace("MeloX/Core/Playback/Engine/AudioPlaybackEngine.swift",
+        "        return session.secondaryAudioShouldBeSilencedHint || session.isOtherAudioPlaying",
+        "        return ListeningPreviewProbe.otherAudioPlaying")
 for call, event in [
     ("return prepared.source", "reusedURL"),
     ("self.preparedStream = PreparedStream(", "readyURL"),
@@ -257,6 +277,7 @@ server=$!
 trap 'kill "$server" || true' EXIT
 xcrun simctl install "$device" "$app"
 docs="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents"
+cp build/fixtures/fixture.wav "$docs/interrupt.wav"
 export SIMCTL_CHILD_MELOX_LIBRARY_PREVIEW_ONLY="${MELOX_LIBRARY_PREVIEW_ONLY:-false}"
 launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/meloxout --stderr=/tmp/meloxerr "$device" "$bundle" -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN)
 echo "$launch"
@@ -344,6 +365,7 @@ screens = ("library", "library-light", "pins", "recent", "favorites-light", "pla
            "headphones-max", "headphones-generic", "headphones-renamed", "headphones-beats")
 assert "Per-port rename, distinct devices" in r
 assert "Default, customized and reset navigation checked" in r
+assert "Interruption recovery and cancellation OK" in r
 assert "Hardware model and product ID checks OK" in r
 assert "Fixture output changes OK" in r
 assert "Favorites navigation OK" in r

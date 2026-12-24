@@ -44,7 +44,11 @@ final class AudioPlaybackEngine {
     var onAutoMixTransitionCompleted: ((Int) -> Void)?
     var onAutoMixPreparationFailed: ((Int, Error) -> Void)?
     var onInterruptionBegan: ((AudioSessionInterruptionBegan) -> Void)?
-    var onInterruptionEnded: ((Bool) -> Void)?
+    var onResumptionSignal: ((PlaybackInterruption.Signal) -> Void)?
+    var otherAudioPlaying: Bool {
+        let session = AVAudioSession.sharedInstance()
+        return session.secondaryAudioShouldBeSilencedHint || session.isOtherAudioPlaying
+    }
     var airPlayOutputLatency: TimeInterval {
         let session = AVAudioSession.sharedInstance()
         return session.currentRoute.outputs.contains { $0.portType == .airPlay } ? max(0, session.outputLatency) : 0
@@ -147,17 +151,20 @@ final class AudioPlaybackEngine {
 
     /// Continue the current item after a session-category change.
     /// Does not seek and does not reload the source.
-    func resumeInPlace() {
-        wantsPlayback = true
-        guard hasCurrentItem else { return }
+    @discardableResult
+    func resumeInPlace() -> Bool {
+        guard hasCurrentItem else { return false }
         do {
             try AudioPlaybackSessionConfigurator.activate()
         } catch {
-            return
+            // Activation can be temporarily denied while another app lets go.
+            return false
         }
+        wantsPlayback = true
         activeDeck.resumeInPlace()
         autoMixController.resumeIncomingIfNeeded()
         updateStateFromPlayer()
+        return true
     }
 
     func pause() {
@@ -263,15 +270,22 @@ final class AudioPlaybackEngine {
         let center = NotificationCenter.default
         let session = AVAudioSession.sharedInstance()
 
+        #if compiler(>=6.4)
+        if #available(iOS 27.0, *) {
+            observeAudioSessionLifecycle(center, session: session)
+        } else {
+            observeLegacyInterruptions(center, session: session)
+        }
+        #else
+        observeLegacyInterruptions(center, session: session)
+        #endif
         notificationObservers.append(
-            center.addObserver(
-                forName:
-                    AVAudioSession.interruptionNotification,
-                object: session,
-                queue: .main
-            ) { [weak self] notification in
+            center.addObserver(forName: AVAudioSession.silenceSecondaryAudioHintNotification,
+                               object: session, queue: .main) { [weak self] notification in
                 MainActor.assumeIsolated {
-                    self?.handleInterruption(notification)
+                    guard let raw = notification.userInfo?[AVAudioSessionSilenceSecondaryAudioHintTypeKey] as? UInt,
+                          AVAudioSession.SilenceSecondaryAudioHintType(rawValue: raw) == .end else { return }
+                    self?.onResumptionSignal?(.otherAudioEnded)
                 }
             }
         )
@@ -284,6 +298,52 @@ final class AudioPlaybackEngine {
             ) { [weak self] notification in
                 MainActor.assumeIsolated {
                     self?.handleRouteChange(notification)
+                }
+            }
+        )
+    }
+
+    #if compiler(>=6.4)
+    @available(iOS 27.0, *)
+    private func observeAudioSessionLifecycle(_ center: NotificationCenter, session: AVAudioSession) {
+        notificationObservers.append(
+            center.addObserver(forName: AVAudioSession.didBecomeInactiveNotification,
+                               object: session, queue: .main) { [weak self] notification in
+                MainActor.assumeIsolated {
+                    guard let context = notification.userInfo?[AVAudioSession.deactivationContextKey]
+                            as? AVAudioSession.DeactivationContext, context.source == .system else { return }
+                    let reason = context.interruptionContext?.reason
+                    self?.onInterruptionBegan?(AudioSessionInterruptionBegan(
+                        routeDisconnected: reason == .routeDisconnected,
+                        wasSuspended: reason == .appWasSuspended, reason: reason
+                    ))
+                }
+            }
+        )
+        notificationObservers.append(
+            center.addObserver(forName: AVAudioSession.resumptionRecommendationNotification,
+                               object: session, queue: .main) { [weak self] notification in
+                MainActor.assumeIsolated {
+                    guard let context = notification.userInfo?[AVAudioSession.resumptionContextKey]
+                            as? AVAudioSession.ResumptionContext else { return }
+                    self?.onResumptionSignal?(context.recommendation == .shouldResume
+                        ? .shouldResume : .shouldNotResume)
+                }
+            }
+        )
+    }
+    #endif
+
+    private func observeLegacyInterruptions(_ center: NotificationCenter, session: AVAudioSession) {
+        notificationObservers.append(
+            center.addObserver(
+                forName:
+                    AVAudioSession.interruptionNotification,
+                object: session,
+                queue: .main
+            ) { [weak self] notification in
+                MainActor.assumeIsolated {
+                    self?.handleInterruption(notification)
                 }
             }
         )
@@ -315,7 +375,7 @@ final class AudioPlaybackEngine {
             onInterruptionBegan?(
                 AudioSessionInterruptionBegan(
                     routeDisconnected: reason == .routeDisconnected,
-                    wasSuspended: wasSuspended,
+                    wasSuspended: wasSuspended || reason == .appWasSuspended,
                     reason: reason
                 )
             )
@@ -327,7 +387,7 @@ final class AudioPlaybackEngine {
                 AVAudioSession.InterruptionOptions(
                     rawValue: rawOptions
                 ).contains(.shouldResume)
-            onInterruptionEnded?(shouldResume)
+            onResumptionSignal?(shouldResume ? .shouldResume : .endedWithoutHint)
         @unknown default:
             break
         }
