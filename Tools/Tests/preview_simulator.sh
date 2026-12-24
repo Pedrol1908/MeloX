@@ -245,8 +245,17 @@ matches = [(item["udid"], model, key) for model in models
            for item in runtimes[key] if item["name"] == model]
 if not matches:
     raise SystemExit("Missing supported iPhone simulator for iOS " + sys.argv[1])
-print("Preview device", *matches[0][1:], file=sys.stderr)
-print(matches[0][0])
+device, model, runtime = matches[0]
+if model == "iPhone 17":
+    # Current runner images may only have the latest phone pre-created.
+    import subprocess
+    result = subprocess.run(["xcrun", "simctl", "create", "MeowX Reference",
+                             "com.apple.CoreSimulator.SimDeviceType.iPhone-16", runtime],
+                            stdout=subprocess.PIPE, text=True)
+    if result.returncode == 0 and result.stdout.strip():
+        device, model = result.stdout.strip(), "iPhone 16"
+print("Preview device", model, runtime, file=sys.stderr)
+print(device)
 ' "$sdk")
 echo "Using iPhone simulator $device, SDK $sdk"
 # Exercise optimized async cleanup while retaining the debug-only fixtures.

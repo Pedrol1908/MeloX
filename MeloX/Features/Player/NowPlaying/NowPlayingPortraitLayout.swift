@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Portrait measurements in points, based on the 393 × 852 iOS 27.2 player.
