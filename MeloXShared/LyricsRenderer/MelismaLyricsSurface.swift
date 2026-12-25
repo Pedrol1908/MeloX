@@ -1,5 +1,6 @@
 import SwiftUI
 import MelismaKit
+import MelismaModel
 
 struct MelismaLyricsSurface {
     @Environment(\.self) private var environment
@@ -246,7 +247,7 @@ struct MelismaLyricsSurface {
             #else
             let gaps = state.countdownEnabled ? LyricInterludeTimeline.interludes(in: lines) : []
             #endif
-            let document = LyricsDocument(lines: lines, duration: duration, interludes: gaps)
+            let document = MelismaModel.LyricsDocument(lines: lines, duration: duration, interludes: gaps)
             view.install(document: document, time: time, playing: playing)
             if !playing && !view.bounds.isEmpty {
                 _ = view.synchronize(time: time, playing: false, seek: true, motion: .immediate)

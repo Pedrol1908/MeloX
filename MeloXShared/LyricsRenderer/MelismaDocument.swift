@@ -1,5 +1,5 @@
 import Foundation
-import MelismaKit
+import MelismaModel
 
 extension LyricsDocument {
     init(lines: [LyricLine], duration: TimeInterval, interludes: [LyricInterlude]) {
@@ -11,7 +11,7 @@ extension LyricsDocument {
         )
         let groups = lines.enumerated().map { index, line in
             let next = index + 1 < lines.count ? lines[index + 1] : nil
-            func makeLine(_ lyric: LyricLine, background: Bool = false) -> MelismaKit.LyricLine {
+            func makeLine(_ lyric: LyricLine, background: Bool = false) -> MelismaModel.LyricLine {
                 let durationEnd = lyric.duration.flatMap { $0.isFinite && $0 > 0 ? lyric.time + $0 : nil }
                 let wordEnd = lyric.syllables.map(\.endTime).filter { $0.isFinite && $0 > lyric.time }.max()
                 // Leave open ends to Melisma. A later duration update can then
@@ -29,7 +29,7 @@ extension LyricsDocument {
                 let words = lyric.syllables.enumerated().map { i, word in
                     LyricWord(sourceID: String(i), text: word.text, range: LyricRange(word.startTime, word.endTime))
                 }
-                return MelismaKit.LyricLine(
+                return MelismaModel.LyricLine(
                     sourceID: background ? "\(index)-bg" : String(index),
                     range: range,
                     words: words.isEmpty ? [LyricWord(sourceID: "0", text: lyric.text, range: range)] : words,

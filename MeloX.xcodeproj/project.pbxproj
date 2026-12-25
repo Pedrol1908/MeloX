@@ -13,7 +13,9 @@
 		ACDD00000000000000000001 /* ZIPFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = ACDD00000000000000000004 /* ZIPFoundation */; };
 		ACDD00000000000000000002 /* ZIPFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = ACDD00000000000000000004 /* ZIPFoundation */; };
 		AD6900000000000000000001 /* MelismaKit in Frameworks */ = {isa = PBXBuildFile; productRef = AD6900000000000000000004 /* MelismaKit */; };
+		AD6900000000000000000005 /* MelismaModel in Frameworks */ = {isa = PBXBuildFile; productRef = AD6900000000000000000007 /* MelismaModel */; };
 		AD6900000000000000000002 /* MelismaKit in Frameworks */ = {isa = PBXBuildFile; productRef = AD6900000000000000000004 /* MelismaKit */; };
+		AD6900000000000000000006 /* MelismaModel in Frameworks */ = {isa = PBXBuildFile; productRef = AD6900000000000000000007 /* MelismaModel */; };
 		ADED00000000000000000001 /* MQTTNIO in Frameworks */ = {isa = PBXBuildFile; productRef = ADED00000000000000000004 /* MQTTNIO */; };
 		ADED00000000000000000002 /* MQTTNIO in Frameworks */ = {isa = PBXBuildFile; productRef = ADED00000000000000000004 /* MQTTNIO */; };
 		B1000000000000000000000B /* MeloX Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = B10000000000000000000002 /* MeloX Watch App.app */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -177,6 +179,7 @@
 				ACDD00000000000000000001 /* ZIPFoundation in Frameworks */,
 				ADED00000000000000000001 /* MQTTNIO in Frameworks */,
 				AD6900000000000000000001 /* MelismaKit in Frameworks */,
+				AD6900000000000000000005 /* MelismaModel in Frameworks */,
 				F60000000000000000000001 /* AudioStreaming in Frameworks */,
 				C20000000000000000000001 /* NukeUI in Frameworks */,
 			);
@@ -199,6 +202,7 @@
 				ACDD00000000000000000002 /* ZIPFoundation in Frameworks */,
 				ADED00000000000000000002 /* MQTTNIO in Frameworks */,
 				AD6900000000000000000002 /* MelismaKit in Frameworks */,
+				AD6900000000000000000006 /* MelismaModel in Frameworks */,
 				F60000000000000000000002 /* AudioStreaming in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -298,6 +302,7 @@
 				ACDD00000000000000000004 /* ZIPFoundation */,
 				ADED00000000000000000004 /* MQTTNIO */,
 				AD6900000000000000000004 /* MelismaKit */,
+				AD6900000000000000000007 /* MelismaModel */,
 				F60000000000000000000004 /* AudioStreaming */,
 				C20000000000000000000003 /* NukeUI */,
 			);
@@ -355,6 +360,7 @@
 				ACDD00000000000000000004 /* ZIPFoundation */,
 				ADED00000000000000000004 /* MQTTNIO */,
 				AD6900000000000000000004 /* MelismaKit */,
+				AD6900000000000000000007 /* MelismaModel */,
 				F60000000000000000000004 /* AudioStreaming */,
 			);
 			productName = "MeloX Desktop";
@@ -1119,6 +1125,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = AD6900000000000000000003 /* XCRemoteSwiftPackageReference "melismakit" */;
 			productName = MelismaKit;
+		};
+		AD6900000000000000000007 /* MelismaModel */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AD6900000000000000000003 /* XCRemoteSwiftPackageReference "melismakit" */;
+			productName = MelismaModel;
 		};
 		ADED00000000000000000004 /* MQTTNIO */ = {
 			isa = XCSwiftPackageProductDependency;

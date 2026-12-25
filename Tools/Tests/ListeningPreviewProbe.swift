@@ -1,6 +1,7 @@
 #if DEBUG && targetEnvironment(simulator)
 import AVFoundation
 import MelismaKit
+import MelismaModel
 import SwiftUI
 import UIKit
 
@@ -229,7 +230,7 @@ struct ListeningPreviewProbe: View {
             )
         )
         let last = LyricLine(time: 20, timingKind: .lineSynchronized, text: "尾声")
-        let document = LyricsDocument(lines: [first, last], duration: 0, interludes: [])
+        let document = MelismaModel.LyricsDocument(lines: [first, last], duration: 0, interludes: [])
         precondition(document.mediaDuration == nil && document.effectiveTimingMode == .word)
         let lead = document.groups[0]
         precondition(lead.main.isDuet && lead.background?.isBackground == true)
