@@ -81,12 +81,19 @@ struct NowPlayingBottomControls: View {
                     )
                     : 0
             )
+            .animation(
+                NowPlayingInterfaceTransition.controlAnimation(
+                    isVisible: !isInterfaceHidden,
+                    reducesMotion: accessibilityReduceMotion
+                ),
+                value: isInterfaceHidden
+            )
             .opacity(isInterfaceHidden ? 0 : 1)
             .animation(
                 NowPlayingInterfaceTransition.controlAnimation(
-                    for: layer,
                     isVisible: !isInterfaceHidden,
-                    reducesMotion: accessibilityReduceMotion
+                    reducesMotion: accessibilityReduceMotion,
+                    opacity: true
                 ),
                 value: isInterfaceHidden
             )
@@ -108,14 +115,22 @@ private struct NowPlayingLyricsUtilityControls: View {
                     hasTranslations: hasTranslations,
                     hasRomanizations: hasRomanizations
                 )
-                .transition(.asymmetric(insertion: .opacity, removal: .identity))
+                .transition(accessibilityReduceMotion ? .identity : .asymmetric(
+                    insertion: .offset(y: 74).combined(with: .opacity),
+                    removal: .offset(y: 165).combined(with: .opacity)
+                ))
             }
             Spacer()
         }
         .frame(height: 44)
         .allowsHitTesting(isVisible)
         .accessibilityHidden(!isVisible)
-        .animation(isVisible && !accessibilityReduceMotion ? .easeOut(duration: 0.16) : nil,
-                   value: isVisible)
+        .animation(
+            NowPlayingInterfaceTransition.languageAnimation(
+                isVisible: isVisible,
+                reducesMotion: accessibilityReduceMotion
+            ),
+            value: isVisible
+        )
     }
 }

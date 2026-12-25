@@ -1380,6 +1380,9 @@
 "ui.lyrics.double_tap_current_seek_hint" = "Double-tap to restart from the current lyric";
 "ui.lyrics.next" = "Next Lyric";
 "ui.lyrics.double_tap_next_seek_hint" = "Double-tap to seek to the next lyric";
+"ui.lyrics.show_pronunciation" = "Show Pronunciation";
+"ui.lyrics.hide_pronunciation" = "Hide Pronunciation";
+"ui.lyrics.hide_translation" = "Hide Translation";
 "ui.lyrics.show_translation" = "Show Translation";
 "ui.lyrics.romanization" = "Romanization";
 "ui.lyrics.translation" = "Translation";

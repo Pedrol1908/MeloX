@@ -15,19 +15,27 @@ struct NowPlayingLyricsLanguageButton: View {
         ZStack {
             // Keep one glass surface. The menu's snapshot contains only its
             // transparent anchor, never the previous tint or a copy of the glyph.
-            Circle()
-                .fill(Color.white.opacity(isHighlighted ? 0.80 : 0))
+            Color.clear
+                .frame(width: 38, height: 38)
                 .glassEffect(.regular, in: .circle)
                 .overlay {
+                    // The tint and glyph must update in the same frame. Keep
+                    // both above the glass so it cannot animate the old tint.
+                    Circle().fill(Color.white.opacity(isHighlighted ? 0.80 : 0))
                     Image(systemName: "translate")
                         .symbolRenderingMode(.monochrome)
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(isHighlighted ? .black.opacity(0.63) : .white)
                 }
-                .frame(width: 38, height: 38)
-                .transaction { $0.animation = nil }
+                .transaction {
+                    $0.animation = nil
+                    $0.disablesAnimations = true
+                }
                 .scaleEffect(pressed && !reduceMotion ? 0.95 : 1)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: pressed)
+                .opacity(presenting ? 0 : 1)
+                .animation(reduceMotion ? nil : .easeOut(duration: presenting ? 0.08 : 0.10),
+                           value: presenting)
                 .accessibilityHidden(true)
                 .allowsHitTesting(false)
 
@@ -128,6 +136,7 @@ private struct LyricsMenuAnchor: UIViewRepresentable {
     func makeUIView(context: Context) -> LyricsMenuButton {
         let button = LyricsMenuButton(type: .custom)
         button.showsMenuAsPrimaryAction = true
+        button.preferredMenuElementOrder = .fixed
         button.isAccessibilityElement = true
         button.accessibilityIdentifier = "lyrics.language"
         return button
@@ -186,27 +195,85 @@ final class LyricsMenuButton: UIButton {
         self.settings = settings
         guard self.model != model else { return }
         self.model = model
-        var items: [UIMenuElement] = []
-        func add(_ title: String, _ enabled: Bool?, _ choice: Choice,
-                 _ rangeTitle: String, _ range: LyricsTranslationDisplayMode?,
-                 _ rangeChoice: @escaping (LyricsTranslationDisplayMode) -> Choice) {
-            guard let enabled else { return }
-            items.append(UIAction(title: L10n.string(title), state: enabled ? .on : .off) { [weak self] _ in
+        func toggle(_ enabled: Bool?, _ choice: Choice, _ show: String, _ hide: String,
+                    pronunciation: Bool) -> UIAction {
+            let isOn = enabled == true
+            return UIAction(
+                title: L10n.string(isOn ? hide : show),
+                image: Self.menuIcon(pronunciation: pronunciation, hiddenAction: isOn),
+                attributes: enabled == nil ? .disabled : []
+            ) { [weak self] _ in
                 self?.selectOption(choice)
-            })
-            guard enabled, let range else { return }
+            }
+        }
+
+        // Keep the two actions in fixed positions, even on single-language songs.
+        var items: [UIMenuElement] = [
+            toggle(model.romanization, .romanization, "ui.lyrics.show_pronunciation",
+                   "ui.lyrics.hide_pronunciation", pronunciation: true),
+            toggle(model.translation, .translation, "ui.lyrics.show_translation",
+                   "ui.lyrics.hide_translation", pronunciation: false)
+        ]
+        func addRange(_ title: String, _ range: LyricsTranslationDisplayMode?,
+                      _ choice: @escaping (LyricsTranslationDisplayMode) -> Choice) {
+            guard let range else { return }
             let choices = LyricsTranslationDisplayMode.allCases.map { item in
                 UIAction(title: item.title, state: item == range ? .on : .off) { [weak self] _ in
-                    self?.selectOption(rangeChoice(item))
+                    self?.selectOption(choice(item))
                 }
             }
-            items.append(UIMenu(title: L10n.string(rangeTitle), options: .singleSelection, children: choices))
+            items.append(UIMenu(title: L10n.string(title), options: .singleSelection, children: choices))
         }
-        add("ui.settings.lyrics.content.show_romanization", model.romanization, .romanization,
-            "ui.settings.lyrics.content.romanization_display_range", model.romanizationRange, Choice.romanizationRange)
-        add("ui.lyrics.show_translation", model.translation, .translation,
-            "ui.settings.lyrics.content.translation_display_range", model.translationRange, Choice.translationRange)
+        if model.romanization == true {
+            addRange("ui.settings.lyrics.content.romanization_display_range",
+                     model.romanizationRange, Choice.romanizationRange)
+        }
+        if model.translation == true {
+            addRange("ui.settings.lyrics.content.translation_display_range",
+                     model.translationRange, Choice.translationRange)
+        }
         menu = UIMenu(children: items)
+    }
+
+    /// Template artwork lets UIKit supply the menu's tint and disabled state.
+    private static func menuIcon(pronunciation: Bool, hiddenAction: Bool) -> UIImage {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 22, height: 22))
+        return renderer.image { context in
+            let pen = context.cgContext
+            pen.setLineCap(.round)
+            pen.setLineJoin(.round)
+            pen.setLineWidth(1.65)
+            pen.setStrokeColor(UIColor.black.cgColor)
+            let bubble = UIBezierPath(roundedRect: CGRect(x: 1.5, y: 3, width: 19, height: 14),
+                                      cornerRadius: 3)
+            pen.addPath(bubble.cgPath)
+            pen.strokePath()
+            pen.clear(CGRect(x: 6, y: 16, width: 5, height: 2))
+            pen.addLines(between: [CGPoint(x: 6, y: 17), CGPoint(x: 6, y: 20.5), CGPoint(x: 10.5, y: 17)])
+            pen.strokePath()
+            if pronunciation {
+                for (x, y, length) in [(5.5, 8.0, 5.0), (14.0, 8.0, 2.0), (5.5, 12.0, 2.0), (10.5, 12.0, 2.0)] {
+                    pen.move(to: CGPoint(x: x, y: y))
+                    pen.addLine(to: CGPoint(x: x + length, y: y))
+                }
+            } else {
+                pen.addLines(between: [CGPoint(x: 8, y: 13.5), CGPoint(x: 11, y: 6.5), CGPoint(x: 14, y: 13.5)])
+                pen.move(to: CGPoint(x: 9, y: 11.5))
+                pen.addLine(to: CGPoint(x: 13, y: 11.5))
+            }
+            pen.strokePath()
+            if hiddenAction {
+                let slash = [CGPoint(x: 1.5, y: 1.5), CGPoint(x: 20, y: 20)]
+                pen.setBlendMode(.clear)
+                pen.setLineWidth(4.5)
+                pen.addLines(between: slash)
+                pen.strokePath()
+                pen.setBlendMode(.normal)
+                pen.setLineWidth(1.65)
+                pen.addLines(between: slash)
+                pen.strokePath()
+            }
+        }.withRenderingMode(.alwaysTemplate)
     }
 
     func selectOption(_ choice: Choice) {

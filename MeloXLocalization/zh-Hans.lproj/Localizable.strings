@@ -1380,6 +1380,9 @@
 "ui.lyrics.double_tap_current_seek_hint" = "双击从当前歌词重新播放";
 "ui.lyrics.next" = "下一句歌词";
 "ui.lyrics.double_tap_next_seek_hint" = "双击跳转到下一句歌词";
+"ui.lyrics.show_pronunciation" = "显示发音";
+"ui.lyrics.hide_pronunciation" = "隐藏发音";
+"ui.lyrics.hide_translation" = "隐藏翻译";
 "ui.lyrics.show_translation" = "显示翻译";
 "ui.lyrics.romanization" = "罗马音";
 "ui.lyrics.translation" = "翻译";

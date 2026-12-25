@@ -476,6 +476,7 @@ screens = ("library", "library-light", "pins", "recent", "favorites-light", "pla
            "headphones-max", "headphones-generic", "headphones-renamed", "headphones-beats",
            "headphone-icon-settings", "headphones-remembered", "language-pronunciation", "language-hidden")
 assert "Language menu selection, dismissal, hiding and restoration OK" in r
+assert "Language menu order, icons, action titles, unavailable rows and motion OK" in r
 assert "Headphone icon choice, rename, same name, route change, HDMI and reset OK" in r
 assert "Per-port rename, distinct devices" in r
 assert "Default, customized and reset navigation checked" in r

@@ -357,48 +357,21 @@ struct NowPlayingMotionSpec: Equatable, Sendable {
     }
 
     struct InterfaceMotion: Equatable, Sendable {
-        struct LayerMotion: Equatable, Sendable {
-            let hiddenOffset: CGFloat
-            let showDelay: TimeInterval
-            let hideDelay: TimeInterval
-        }
-
         let coreShow: NowPlayingAnimationSpec
         let coreHide: NowPlayingAnimationSpec
-        let controlDuration: TimeInterval
-        let progress: LayerMotion
-        let transport: LayerMotion
-        let volume: LayerMotion
-        let pageSelector: LayerMotion
+        let controlsShow: NowPlayingAnimationSpec
+        let controlsHide: NowPlayingAnimationSpec
+        let controlsFadeOut: NowPlayingAnimationSpec
+        let languageShow: NowPlayingAnimationSpec
+        let languageHide: NowPlayingAnimationSpec
 
-        func layerMotion(
-            for layer: NowPlayingInterfaceLayer
-        ) -> LayerMotion {
+        func hiddenOffset(for layer: NowPlayingInterfaceLayer) -> CGFloat {
             switch layer {
-            case .progress:
-                progress
-            case .transport:
-                transport
-            case .volume:
-                volume
-            case .pageSelector:
-                pageSelector
+            case .progress: 222
+            case .transport: 200
+            case .volume: 178
+            case .pageSelector: 89
             }
-        }
-
-        func controlAnimation(
-            for layer: NowPlayingInterfaceLayer,
-            isVisible: Bool
-        ) -> NowPlayingAnimationSpec {
-            let layerMotion = layerMotion(for: layer)
-            return NowPlayingAnimationSpec(
-                .smooth,
-                duration: controlDuration,
-                delay:
-                    isVisible
-                        ? layerMotion.showDelay
-                        : layerMotion.hideDelay
-            )
         }
     }
 
@@ -537,26 +510,28 @@ struct NowPlayingMotionSpec: Equatable, Sendable {
                 .smooth,
                 duration: 0.34
             ),
-            controlDuration: 0.24,
-            progress: InterfaceMotion.LayerMotion(
-                hiddenOffset: 180,
-                showDelay: 0.025,
-                hideDelay: 0.075
+            // Approximate the visible movement in the 27.2 portrait recording.
+            // Rows start together, with shorter travel near the bottom edge.
+            controlsShow: NowPlayingAnimationSpec(
+                .cubicBezier(x1: 0.32, y1: 0.58, x2: 0.08, y2: 1),
+                duration: 0.51
             ),
-            transport: InterfaceMotion.LayerMotion(
-                hiddenOffset: 165,
-                showDelay: 0.05,
-                hideDelay: 0.05
+            controlsHide: NowPlayingAnimationSpec(
+                .cubicBezier(x1: 0.25, y1: 0.025, x2: 0.245, y2: 0.50),
+                duration: 0.21
             ),
-            volume: InterfaceMotion.LayerMotion(
-                hiddenOffset: 148,
-                showDelay: 0.075,
-                hideDelay: 0.025
+            controlsFadeOut: NowPlayingAnimationSpec(
+                .cubicBezier(x1: 0.205, y1: 0.02, x2: 0.17, y2: 1),
+                duration: 0.20
             ),
-            pageSelector: InterfaceMotion.LayerMotion(
-                hiddenOffset: 128,
-                showDelay: 0.10,
-                hideDelay: 0
+            languageShow: NowPlayingAnimationSpec(
+                .cubicBezier(x1: 0.25, y1: 0.45, x2: 0.25, y2: 1),
+                duration: 0.31,
+                delay: 0.15
+            ),
+            languageHide: NowPlayingAnimationSpec(
+                .cubicBezier(x1: 0.35, y1: 0, x2: 0.65, y2: 0.95),
+                duration: 0.12
             )
         )
     )

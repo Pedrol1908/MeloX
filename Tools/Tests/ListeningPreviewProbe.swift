@@ -354,17 +354,37 @@ struct ListeningPreviewProbe: View {
     }
 
     private func checkLyricsMenu() async {
+        func checkActions(_ button: LyricsMenuButton) {
+            let actions = button.menu?.children.compactMap { $0 as? UIAction } ?? []
+            precondition(actions.count == 2 && button.preferredMenuElementOrder == .fixed)
+            let pronunciation = button.model?.romanization
+            let translation = button.model?.translation
+            precondition(actions[0].title == L10n.string(pronunciation == true
+                ? "ui.lyrics.hide_pronunciation" : "ui.lyrics.show_pronunciation"))
+            precondition(actions[1].title == L10n.string(translation == true
+                ? "ui.lyrics.hide_translation" : "ui.lyrics.show_translation"))
+            precondition(actions[0].attributes.contains(.disabled) == (pronunciation == nil))
+            precondition(actions[1].attributes.contains(.disabled) == (translation == nil))
+            precondition(actions.allSatisfy { $0.image != nil && $0.state == .off })
+        }
+
+        let motion = NowPlayingMotionSpec.appleMusic26.interface
+        precondition(motion.languageHide.delay == 0 && motion.controlsHide.delay == 0)
+        precondition(motion.languageHide.totalDuration < motion.controlsFadeOut.totalDuration)
+        precondition(motion.languageShow.delay > motion.controlsShow.delay)
+        precondition(NowPlayingInterfaceTransition.languageAnimation(isVisible: true, reducesMotion: true) == nil)
         func controls(_ show: Bool) {
             NotificationCenter.default.post(name: .init("PreviewLyricsControls"), object: show)
         }
         controls(true)
-        try? await Task.sleep(for: .milliseconds(300))
+        try? await Task.sleep(for: .milliseconds(600))
         guard let button = mounted(LyricsMenuButton.self).first, let window = button.window else {
             preconditionFailure("Missing language menu")
         }
         let point = button.convert(CGPoint(x: 22, y: 22), to: window)
         precondition(button.showsMenuAsPrimaryAction && button.menu != nil && window.hitTest(point, with: nil) === button)
         precondition(button.model?.translation == true && button.bounds.width >= 44)
+        checkActions(button)
         button.beginPresentation()
         try? await Task.sleep(for: .milliseconds(160))
         controls(false)
@@ -375,6 +395,7 @@ struct ListeningPreviewProbe: View {
         precondition(!settings.lyricsTranslationEnabled)
         try? await Task.sleep(for: .milliseconds(200))
         precondition(button.model?.translation == false)
+        checkActions(button)
         let before = lyrics.lyrics
         let romanization = settings.lyricsRomanizationEnabled
         settings.lyricsRomanizationEnabled = false
@@ -386,17 +407,20 @@ struct ListeningPreviewProbe: View {
         try? await Task.sleep(for: .milliseconds(350))
         guard let roman = mounted(LyricsMenuButton.self).first else { preconditionFailure() }
         precondition(roman.model?.translation == nil && roman.model?.romanization == false)
+        checkActions(roman)
         roman.beginPresentation()
         roman.selectOption(.romanization)
         roman.endPresentation()
         precondition(settings.lyricsRomanizationEnabled)
         await capture("language-pronunciation")
         precondition(roman.model?.romanization == true)
+        checkActions(roman)
         roman.beginPresentation()
         roman.selectOption(.romanization)
         roman.endPresentation()
         try? await Task.sleep(for: .milliseconds(200))
         precondition(!settings.lyricsRomanizationEnabled && roman.model?.romanization == false)
+        checkActions(roman)
         let start = CACurrentMediaTime()
         controls(false)
         for _ in 0..<40 {
@@ -410,7 +434,8 @@ struct ListeningPreviewProbe: View {
         controls(true)
         lyrics.setPreviewLines(before)
         settings.lyricsRomanizationEnabled = romanization
-        try? await Task.sleep(for: .milliseconds(400))
+        try? await Task.sleep(for: .milliseconds(600))
+        log("Language menu order, icons, action titles, unavailable rows and motion OK")
         precondition(mounted(LyricsMenuButton.self).count == 1)
         log("Language menu selection, dismissal, hiding and restoration OK")
     }

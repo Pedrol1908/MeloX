@@ -18,19 +18,21 @@ enum NowPlayingInterfaceTransition {
     static func hiddenOffset(
         for layer: ControlLayer
     ) -> CGFloat {
-        motion.layerMotion(for: layer).hiddenOffset
+        motion.hiddenOffset(for: layer)
     }
 
     static func controlAnimation(
-        for layer: ControlLayer,
         isVisible: Bool,
-        reducesMotion: Bool
+        reducesMotion: Bool,
+        opacity: Bool = false
     ) -> Animation? {
         guard !reducesMotion else { return nil }
+        if isVisible { return motion.controlsShow.animation }
+        return opacity ? motion.controlsFadeOut.animation : motion.controlsHide.animation
+    }
 
-        return motion.controlAnimation(
-            for: layer,
-            isVisible: isVisible
-        ).animation
+    static func languageAnimation(isVisible: Bool, reducesMotion: Bool) -> Animation? {
+        guard !reducesMotion else { return nil }
+        return isVisible ? motion.languageShow.animation : motion.languageHide.animation
     }
 }
