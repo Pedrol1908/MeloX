@@ -44,7 +44,7 @@ final class AudioSeekTests: XCTestCase {
             append(-value)
         }
         let decoder = try Decoder(data: data, hint: kAudioFileWAVEType)
-        try decoder.feed(data.prefix(8192))
+        try decoder.feed(data.prefix(8192), final: false)
         for target in [3.0, 1.25, 4.5, 0.0, 2.0] {
             decoder.entry.seekRequest.time = target
             decoder.processor.processSeek()
@@ -73,28 +73,6 @@ final class AudioSeekTests: XCTestCase {
             try baseline.feed(data)
             let reference = baseline.samples
             let file = try AVAudioFile(forReading: url)
-            if hint == kAudioFileMP3Type, reference.count / 2 != Int(file.length) {
-                let state = baseline.entry.audioStreamState
-                let packets = baseline.entry.processedPacketsState
-                print("MP3 EOF \(name): packets=\(packets.count) payload=\(packets.sizeTotal) dataOffset=\(state.dataOffset) declared=\(state.dataPacketCount) frameInfo=\(String(describing: state.packetTableInfo))")
-                let tail = try Decoder(data: data, hint: hint)
-                try tail.feed(data)
-                let buffer = AVAudioPCMBuffer(pcmFormat: AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 44_100, channels: 2, interleaved: true)!, frameCapacity: 4096)!
-                var frames: UInt32 = 4096
-                let status = AudioConverterFillComplexBuffer(try XCTUnwrap(tail.processor.audioConverter), { _, packets, _, _, _ in
-                    packets.pointee = 0
-                    return noErr
-                }, nil, &frames, buffer.mutableAudioBufferList, nil)
-                print("MP3 EOF converter status=\(status) tail=\(frames)")
-                let tagged = data + Data("TAG".utf8) + Data(repeating: 0, count: 125)
-                let withMetadata = try Decoder(data: tagged, hint: hint)
-                try withMetadata.feed(tagged)
-                print("MP3 EOF with ID3v1 packets=\(withMetadata.entry.processedPacketsState.count) frames=\(withMetadata.samples.count / 2)")
-                let chunked = try Decoder(data: data, hint: hint)
-                try chunked.feed(data.prefix(data.count - 1024))
-                try chunked.feed(data.suffix(1024))
-                print("MP3 EOF chunked packets=\(chunked.entry.processedPacketsState.count) frames=\(chunked.samples.count / 2)")
-            }
             XCTAssertEqual(reference.count / 2, Int(file.length), "Valid frame count: \(name).\(ext)")
             let native = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 4096)!
             try file.read(into: native)
@@ -103,8 +81,22 @@ final class AudioSeekTests: XCTestCase {
                 $0 + pow(Double(reference[$1 * 2] - nativeLeft[$1]), 2)
             } / Double(native.frameLength))
             XCTAssertLessThan(baselineRMS, 0.008, "Native file timeline mismatch: \(name).\(ext), RMS \(baselineRMS)")
+            if hint == kAudioFileMP3Type, reference.count / 2 == Int(file.length) {
+                // A full-length silent tail would still satisfy the frame count.
+                let remainder = AVAudioFrameCount(file.length - file.framePosition)
+                let rest = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: remainder)!
+                try file.read(into: rest)
+                XCTAssertEqual(rest.frameLength, remainder)
+                guard rest.frameLength >= 1024 else { return }
+                let offset = reference.count - 2048
+                let last = rest.floatChannelData![0].advanced(by: Int(rest.frameLength) - 1024)
+                let tailRMS = sqrt((0..<1024).reduce(0.0) {
+                    $0 + pow(Double(reference[offset + $1 * 2] - last[$1]), 2)
+                } / 1024)
+                XCTAssertLessThan(tailRMS, 0.008, "End of \(name).\(ext), RMS \(tailRMS)")
+            }
             let decoder = try Decoder(data: data, hint: hint)
-            try decoder.feed(data.prefix(8192))
+            try decoder.feed(data.prefix(8192), final: false)
             // Forward, backward, repeated and fractional-second lyric jumps.
             for target in [4.125, 1.325, 5.425, 0, 2.437, 2.437] {
                 decoder.entry.seekRequest.time = target
@@ -158,11 +150,11 @@ private final class Decoder {
         XCTAssertEqual(processor.openFileStream(with: hint), noErr)
     }
     deinit { processor.closeFileStreamIfNeeded(); renderer.clean() }
-    func feed(_ data: Data) throws {
+    func feed(_ data: Data, final: Bool = true) throws {
         let status = processor.parseFileStreamBytes(data: data)
         XCTAssertEqual(status, noErr)
+        if final { processor.finishFileStream() }
         XCTAssertNil(failure)
-        if let stream = processor.audioFileStream { _ = AudioFileStreamParseBytes(stream, 0, nil, []) }
     }
     var samples: [Float] {
         guard let data = renderer.audioBuffer.mData else { return [] }

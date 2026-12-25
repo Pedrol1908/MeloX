@@ -1114,9 +1114,7 @@ extension AudioPlayer: AudioStreamSourceDelegate {
             return
         }
 
-        if let stream = fileStreamProcessor.audioFileStream {
-            _ = AudioFileStreamParseBytes(stream, 0, nil, [])
-        }
+        fileStreamProcessor.finishFileStream()
         readingEntry.lock.lock()
         readingEntry.framesState.lastFrameQueued = readingEntry.framesState.queued
         readingEntry.lock.unlock()

@@ -92,6 +92,28 @@ final class AudioFileStreamProcessor {
         }
     }
 
+    func finishFileStream() {
+        guard let stream = audioFileStream else { return }
+        _ = AudioFileStreamParseBytes(stream, 0, nil, [])
+
+        // The MP3 converter can retain a final packet even after the parser
+        // has delivered every byte. Signal actual EOF (zero packets, noErr)
+        // only after the source ends, never between network chunks.
+        guard let entry = playerContext.audioReadingEntry,
+              entry.audioStreamFormat.mFormatID == kAudioFormatMPEGLayer3,
+              let converter = audioConverter, !entry.seekRequest.requested else { return }
+        let needsTail = entry.lock.withLock { () -> Bool in
+            guard let table = entry.audioStreamState.packetTableInfo,
+                  table.mNumberValidFrames > 0, entry.audioStreamFormat.mSampleRate > 0 else { return false }
+            let duration = Double(table.mNumberValidFrames) / entry.audioStreamFormat.mSampleRate
+            return Double(entry.framesState.queued) < ((duration - entry.seekTime) * outputAudioFormat.mSampleRate).rounded()
+        }
+        guard needsTail else { return }
+        var end = AudioConvertInfo(done: false, numberOfPackets: 0, packDescription: nil)
+        end.audioBuffer.mNumberChannels = entry.audioStreamFormat.mChannelsPerFrame
+        decodePackets(converter, input: &end)
+    }
+
     func processSeek() {
         guard let stream = audioFileStream,
               let entry = playerContext.audioReadingEntry else { return }
@@ -431,6 +453,11 @@ final class AudioFileStreamProcessor {
             inNumberPackets: inNumberPackets
         )
 
+        decodePackets(converter, input: &convertInfo)
+    }
+
+    private func decodePackets(_ converter: AudioConverterRef, input convertInfo: inout AudioConvertInfo) {
+        let draining = convertInfo.numberOfPackets == 0
         var status: OSStatus = noErr
         packetProcess: while status == noErr {
             if seekFramesToDiscard > 0, let scratch = seekDiscardBuffer {
@@ -441,7 +468,7 @@ final class AudioFileStreamProcessor {
                     scratch.mutableAudioBufferList, nil
                 )
                 seekFramesToDiscard -= Int(frames)
-                if status == AudioConvertStatus.done.rawValue { return }
+                if status == AudioConvertStatus.done.rawValue || (draining && frames == 0) { return }
                 guard status == noErr else {
                     fileStreamCallback?(.raiseError(.codecError))
                     return
@@ -518,7 +545,7 @@ final class AudioFileStreamProcessor {
 
                 framesAdded = framesToDecode
 
-                if status == AudioConvertStatus.done.rawValue {
+                if status == AudioConvertStatus.done.rawValue || (draining && framesToDecode == 0) {
                     fillUsedFrames(framesCount: framesAdded)
                     return
                 } else if status != 0 {
@@ -548,7 +575,7 @@ final class AudioFileStreamProcessor {
 
                 framesAdded += framesToDecode
 
-                if status == AudioConvertStatus.done.rawValue {
+                if status == AudioConvertStatus.done.rawValue || (draining && framesToDecode == 0) {
                     fillUsedFrames(framesCount: framesAdded)
                     return
                 } else if status == AudioConvertStatus.processed.rawValue {
@@ -579,7 +606,7 @@ final class AudioFileStreamProcessor {
                 )
 
                 framesAdded = framesToDecode
-                if status == AudioConvertStatus.done.rawValue {
+                if status == AudioConvertStatus.done.rawValue || (draining && framesToDecode == 0) {
                     fillUsedFrames(framesCount: framesAdded)
                     return
                 } else if status == AudioConvertStatus.processed.rawValue {
