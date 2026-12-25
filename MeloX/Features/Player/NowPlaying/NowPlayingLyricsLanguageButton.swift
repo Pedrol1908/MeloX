@@ -34,8 +34,9 @@ struct NowPlayingLyricsLanguageButton: View {
                 .scaleEffect(pressed && !reduceMotion ? 0.95 : 1)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: pressed)
                 .opacity(presenting ? 0 : 1)
-                .animation(reduceMotion ? nil : .easeOut(duration: presenting ? 0.08 : 0.10),
-                           value: presenting)
+                .animation(reduceMotion ? nil : (presenting
+                    ? .easeOut(duration: 0.08)
+                    : .easeInOut(duration: 0.18)), value: presenting)
                 .accessibilityHidden(true)
                 .allowsHitTesting(false)
 
@@ -159,8 +160,8 @@ private struct LyricsMenuAnchor: UIViewRepresentable {
     }
 }
 
-/// Separate the system menu lifecycle from the lyric renderer. Reflowing a
-/// full song during the menu's dismissal can stall the return animation.
+/// Only the visible menu suppresses the glyph and pauses the auto-hide timer.
+/// UIKit can finish its dismissal animator long after the menu has left the screen.
 final class LyricsMenuButton: UIButton {
     struct Model: Equatable {
         let translation: Bool?
@@ -177,9 +178,7 @@ final class LyricsMenuButton: UIButton {
 
     var onPresentation: ((Bool) -> Void)?
     var onPress: ((Bool) -> Void)?
-    private var presenting = false
-    private var generation = 0
-    private var pending: Choice?
+    private(set) var presenting = false
     private weak var settings: AppSettings?
     private(set) var model: Model?
 
@@ -276,8 +275,10 @@ final class LyricsMenuButton: UIButton {
         }.withRenderingMode(.alwaysTemplate)
     }
 
-    func selectOption(_ choice: Choice) {
-        if presenting { pending = choice; return }
+    private func selectOption(_ choice: Choice) {
+        // UIAction and willEnd may arrive in either order. Restore on the
+        // first signal and commit once, without waiting for addCompletion.
+        endPresentation()
         guard let settings else { return }
         var update = Transaction(animation: nil)
         update.disablesAnimations = true
@@ -291,9 +292,8 @@ final class LyricsMenuButton: UIButton {
         }
     }
 
-    func beginPresentation() {
-        if presenting { endPresentation() }
-        generation &+= 1
+    private func beginPresentation() {
+        guard !presenting else { return }
         presenting = true
         onPress?(false)
         onPresentation?(true)
@@ -304,10 +304,6 @@ final class LyricsMenuButton: UIButton {
         presenting = false
         onPress?(false)
         onPresentation?(false)
-        if let pending {
-            self.pending = nil
-            selectOption(pending)
-        }
     }
 
     override func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
@@ -320,12 +316,7 @@ final class LyricsMenuButton: UIButton {
     override func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
                                          willEndFor configuration: UIContextMenuConfiguration,
                                          animator: (any UIContextMenuInteractionAnimating)?) {
+        endPresentation()
         super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
-        guard let animator else { endPresentation(); return }
-        let current = generation
-        animator.addCompletion { [weak self] in
-            guard let self, self.generation == current else { return }
-            self.endPresentation()
-        }
     }
 }

@@ -527,7 +527,56 @@ struct AudioRoutePicker: UIViewRepresentable {
     }
 }
 
-private final class AlignedSystemVolumeView: MPVolumeView {
+final class AlignedSystemVolumeView: MPVolumeView {
+    private static let trackHeight: CGFloat = 7
+    private let trackMask = CAShapeLayer()
+
+    func configureTrack() {
+        backgroundColor = .clear
+        showsVolumeSlider = true
+        showsRouteButton = false
+        tintColor = UIColor.white.withAlphaComponent(0.62)
+
+        // A non-nil transparent image replaces the system thumb. UIImage()
+        // or nil can restore the default white capsule when tracking starts.
+        let thumb = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 32))
+            .image { _ in }.withRenderingMode(.alwaysOriginal)
+        let size = CGSize(width: 1, height: Self.trackHeight)
+        let track = UIGraphicsImageRenderer(size: size)
+        func segment(_ alpha: CGFloat) -> UIImage {
+            track.image { context in
+                UIColor.white.withAlphaComponent(alpha).setFill()
+                context.fill(CGRect(origin: .zero, size: size))
+            }
+            .resizableImage(withCapInsets: .zero, resizingMode: .stretch)
+            .withRenderingMode(.alwaysOriginal)
+        }
+        let filled = segment(0.62)
+        let remaining = segment(0.24)
+        let states: [UIControl.State] = [.normal, .highlighted, .selected, .disabled,
+                                         .focused, [.selected, .highlighted]]
+        for state in states {
+            setVolumeThumbImage(thumb, for: state)
+            setMinimumVolumeSliderImage(filled, for: state)
+            setMaximumVolumeSliderImage(remaining, for: state)
+        }
+        layer.mask = trackMask
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // Limit the rendered track only. MPVolumeView keeps the full touch
+        // surface, hardware button updates, accessibility and system routing.
+        let height = Self.trackHeight
+        let rect = CGRect(x: 0, y: (bounds.height - height) / 2, width: bounds.width, height: height)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        trackMask.frame = bounds
+        trackMask.path = UIBezierPath(roundedRect: rect, cornerRadius: height / 2).cgPath
+        CATransaction.commit()
+    }
+
     override func volumeSliderRect(forBounds bounds: CGRect) -> CGRect {
         bounds
     }
@@ -538,21 +587,11 @@ private struct SystemVolumeSlider: UIViewRepresentable {
         let volumeView = AlignedSystemVolumeView(
             frame: CGRect(x: 0, y: 0, width: 200, height: 32)
         )
-        volumeView.backgroundColor = .clear
-        volumeView.showsVolumeSlider = true
-        volumeView.showsRouteButton = false
-        volumeView.tintColor = .white
+        volumeView.configureTrack()
         return volumeView
     }
 
-    func updateUIView(
-        _ volumeView: AlignedSystemVolumeView,
-        context: Context
-    ) {
-        volumeView.showsVolumeSlider = true
-        volumeView.showsRouteButton = false
-        volumeView.tintColor = .white
-    }
+    func updateUIView(_ volumeView: AlignedSystemVolumeView, context: Context) {}
 
     func sizeThatFits(
         _ proposal: ProposedViewSize,

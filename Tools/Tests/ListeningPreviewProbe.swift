@@ -1,5 +1,6 @@
 #if DEBUG && targetEnvironment(simulator)
 import AVFoundation
+import MediaPlayer
 import MelismaKit
 import MelismaStage
 import MelismaControls
@@ -86,7 +87,8 @@ struct ListeningPreviewProbe: View {
         }
         await checkLibrary()
         settings.shrinksPausedArtwork = true
-        // The simulator has no system volume output. Use the app's own volume slider.
+        // Use independent volume for playback fixtures and exercise the system
+        // volume view separately, without changing the host volume.
         settings.playerVolumeControlMode = .independent
         checkBadgePreference()
         player.setPreviewPlaying(true)
@@ -96,6 +98,7 @@ struct ListeningPreviewProbe: View {
         let cellularQuality = settings.cellularQuality
         settings.decorativeAtmosBadge = true
         await capture("atmos-player")
+        await checkSystemVolumeTrack()
         player.setPreviewPlaying(false)
         await capture("paused")
         player.setPreviewPlaying(true)
@@ -353,6 +356,38 @@ struct ListeningPreviewProbe: View {
         log("Melisma presentation pickers, persistence, restoration and reset OK")
     }
 
+    private func checkSystemVolumeTrack() async {
+        let mode = settings.playerVolumeControlMode
+        defer { settings.playerVolumeControlMode = mode }
+        settings.playerVolumeControlMode = .system
+        await capture("system-volume")
+        guard let view = mounted(AlignedSystemVolumeView.self).first,
+              let mask = view.layer.mask as? CAShapeLayer,
+              let rect = mask.path?.boundingBoxOfPath else {
+            preconditionFailure("Missing system volume track")
+        }
+        log("System volume bounds \(view.bounds), mask \(rect)")
+        precondition(view.bounds.height >= 32 && view.bounds.width > 160)
+        precondition(view.volumeSliderRect(forBounds: view.bounds) == view.bounds)
+        precondition(rect.height == 7 && abs(rect.midY - view.bounds.midY) < 0.01)
+        let states: [UIControl.State] = [.normal, .highlighted, .selected, .disabled, .focused,
+                                         [.selected, .highlighted]]
+        for state in states {
+            guard let image = view.volumeThumbImage(for: state)?.cgImage else {
+                preconditionFailure("Missing thumb override for \(state.rawValue)")
+            }
+            let bitmap = CGContext(data: nil, width: image.width, height: image.height,
+                                   bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                                   space: CGColorSpaceCreateDeviceRGB(),
+                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            bitmap.clear(CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            bitmap.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            let pixels = UnsafeRawBufferPointer(start: bitmap.data, count: bitmap.bytesPerRow * image.height)
+            precondition(pixels.allSatisfy { $0 == 0 })
+        }
+        log("System volume 7pt track and six transparent thumb states OK")
+    }
+
     private func checkLyricsMenu() async {
         func checkActions(_ button: LyricsMenuButton) {
             let actions = button.menu?.children.compactMap { $0 as? UIAction } ?? []
@@ -387,16 +422,32 @@ struct ListeningPreviewProbe: View {
         precondition(button.showsMenuAsPrimaryAction && button.menu != nil && hit === button)
         precondition(button.model?.translation == true && button.bounds.width >= 44)
         checkActions(button)
-        button.beginPresentation()
-        try? await Task.sleep(for: .milliseconds(160))
+        func open(_ control: LyricsMenuButton) async {
+            control.performPrimaryAction()
+            for _ in 0..<80 where !control.presenting {
+                try? await Task.sleep(for: .milliseconds(25))
+            }
+            log("Native language menu presented \(control.presenting)")
+            precondition(control.presenting)
+        }
+        func choose(_ index: Int, on control: LyricsMenuButton) {
+            let action = control.menu!.children[index] as! UIAction
+            precondition(!action.attributes.contains(.disabled))
+            control.sendAction(action)
+            precondition(!control.presenting)
+        }
+        await open(button)
+        await capture("language-menu")
         controls(false)
-        button.selectOption(.translation)
-        try? await Task.sleep(for: .milliseconds(320))
-        precondition(settings.lyricsTranslationEnabled && button.window != nil)
-        button.endPresentation()
-        log("Language menu closed after deferring selection")
+        try? await Task.sleep(for: .milliseconds(250))
+        precondition(button.presenting && button.window != nil && settings.lyricsTranslationEnabled)
+        // Dispatch the real action while the system dismissal is still running.
+        // A regression that queues work until animator completion fails here.
+        button.contextMenuInteraction?.dismissMenu()
+        choose(1, on: button)
         precondition(!settings.lyricsTranslationEnabled)
-        try? await Task.sleep(for: .milliseconds(200))
+        log("Language selection committed before animator completion")
+        try? await Task.sleep(for: .milliseconds(300))
         precondition(button.model?.translation == false)
         checkActions(button)
         let before = lyrics.lyrics
@@ -412,17 +463,23 @@ struct ListeningPreviewProbe: View {
         log("Pronunciation only: \(String(describing: roman.model))")
         precondition(roman.model?.translation == nil && roman.model?.romanization == false)
         checkActions(roman)
-        roman.beginPresentation()
-        roman.selectOption(.romanization)
-        roman.endPresentation()
+        await open(roman)
+        await capture("pronunciation-menu")
+        choose(0, on: roman)
         precondition(settings.lyricsRomanizationEnabled)
+        roman.contextMenuInteraction?.dismissMenu()
         await capture("language-pronunciation")
         precondition(roman.model?.romanization == true)
         checkActions(roman)
-        roman.beginPresentation()
-        roman.selectOption(.romanization)
-        roman.endPresentation()
-        try? await Task.sleep(for: .milliseconds(200))
+        await open(roman)
+        try? await Task.sleep(for: .milliseconds(700))
+        roman.contextMenuInteraction?.dismissMenu()
+        try? await Task.sleep(for: .milliseconds(300))
+        log("Language menu after cancel: presented \(roman.presenting)")
+        precondition(!roman.presenting && settings.lyricsRomanizationEnabled)
+        choose(0, on: roman)
+        precondition(!settings.lyricsRomanizationEnabled)
+        try? await Task.sleep(for: .milliseconds(350))
         precondition(!settings.lyricsRomanizationEnabled && roman.model?.romanization == false)
         checkActions(roman)
         let start = CACurrentMediaTime()
