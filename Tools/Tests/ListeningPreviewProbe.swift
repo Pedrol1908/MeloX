@@ -78,6 +78,12 @@ struct ListeningPreviewProbe: View {
         settings.automaticCachePlaybackThreshold = 3
         await player.restore()
         await lyrics.load(for: player.currentSong)
+        if ProcessInfo.processInfo.environment["MELOX_SEEK_PREVIEW_ONLY"] == "true" {
+            settings.playerVolumeControlMode = .independent
+            await checkAudioSeeking()
+            log("DONE")
+            return
+        }
         await checkLibrary()
         settings.shrinksPausedArtwork = true
         // The simulator has no system volume output. Use the app's own volume slider.
@@ -218,14 +224,7 @@ struct ListeningPreviewProbe: View {
         log("Playing row spectrum \(frames.count) frames, decoder \(player.previewDecoderTime), height variation \(ranges)")
         precondition(ranges.filter { $0 > 2 }.count >= 3, "Playing columns barely moved")
         await capture("playlist-playing-b")
-        screen = 11
-        try? await Task.sleep(for: .seconds(1.2))
-        await checkSeekControl(captureDrag: false)
-        for _ in 0..<40 where abs(player.previewDecoderTime - 45) > 3 {
-            try? await Task.sleep(for: .milliseconds(100))
-        }
-        log("Audio deck after seek \(player.previewDecoderTime)")
-        precondition(abs(player.previewDecoderTime - 45) < 4)
+        let reached = await checkSeekDestination(target: 45)
         screen = 14
         if player.isPlaying { player.togglePlayback() }
         await capture("playlist-paused")
@@ -234,6 +233,39 @@ struct ListeningPreviewProbe: View {
         precondition(Self.meterFrames.count == count, "Paused meter is still updating")
         screen = 15
         await capture("album-detail")
+        precondition(reached, "The decoder failed to reach the requested time")
+    }
+
+    private func checkAudioSeeking() async {
+        let wav = Self.collectionPlaylist.tracks[0]
+        let mp3 = Song(id: 84, name: "MP3 fixture", artists: [], durationMS: 6000)
+        var passed = true
+        for song in [wav, mp3] {
+            await player.play(song, in: [song])
+            let target = song.id == 83 ? 45.0 : 3.0
+            let result = await checkSeekDestination(target: target)
+            if !result { passed = false }
+        }
+        precondition(passed, "Seek regression")
+    }
+
+    private func checkSeekDestination(target: Double) async -> Bool {
+        screen = 11
+        try? await Task.sleep(for: .seconds(1.2))
+        Self.marks.removeAll()
+        let start = Date()
+        log("Before seek \(player.currentSong?.id ?? -1) position \(player.previewDecoderTime), duration \(player.duration)")
+        await checkSeekControl(captureDrag: false)
+        var positions = [Double]()
+        for _ in 0..<40 {
+            try? await Task.sleep(for: .milliseconds(100))
+            let position = player.previewDecoderTime
+            positions.append(position)
+            if position >= target - 0.1 && position < target + 1.5 { break }
+        }
+        log("Seek events " + Self.marks.map { "\($0.0) at \(Int($0.1.timeIntervalSince(start) * 1000))ms" }.joined(separator: ", "))
+        log("Audio deck after seek \(player.previewDecoderTime), target \(target), song \(player.currentSong?.id ?? -1), clock \(player.progress), samples \(positions)")
+        return positions.last.map { $0 >= target - 0.1 && $0 < target + 1.5 } ?? false
     }
 
     static var meterFrames: [[Float]] = []
@@ -273,8 +305,10 @@ struct ListeningPreviewProbe: View {
             control.cancelTracking(with: nil)
             precondition(player.seekRevision == revision && !scrub.isEditing)
         } else {
+            log("Preview at release \(scrub.preview ?? -1), maximum \(control.maximum)")
             control.finish(at: width / 2)
             control.finish(at: width / 2)
+            log("Seek submitted \(player.progress)")
             precondition(player.seekRevision == revision + 1 && !scrub.isEditing)
         }
         log("Seek control OK: hit test, bounds, preview, cancel \(captureDrag)")

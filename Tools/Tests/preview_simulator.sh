@@ -235,8 +235,30 @@ extension PlayerStore {
     func previewManualPause() { setLocalPlaybackIntent(false) }
 }
 """)
+# Log each point in the seek path without including media URLs or identifiers.
+replace(session, "        engine.seek(to: clamped)", r"""
+        ListeningPreviewProbe.marks.append(("seek input \(seconds) clamped \(clamped) duration \(duration)", Date()))
+        engine.seek(to: clamped)""")
+deck = "MeloX/Core/Playback/Engine/AudioPlaybackDeck.swift"
+replace(deck, "        player.seek(to: max(seconds, 0))", r"""
+        ListeningPreviewProbe.marks.append(("deck seek \(seconds)", Date()))
+        player.seek(to: max(seconds, 0))""")
+replace(deck, "        self.error = error", r"""
+        ListeningPreviewProbe.marks.append(("deck error \(String(describing: error))", Date()))
+        self.error = error""")
+replace(deck, "            let completedSeek = isSeeking", r"""
+            ListeningPreviewProbe.marks.append(("deck ready \(player.progress) duration \(player.duration)", Date()))
+            let completedSeek = isSeeking""")
+processor = "vendor/AudioStreaming/Sources/AudioStreaming/Streaming/AudioPlayer/Processors/AudioFileStreamProcessor.swift"
+replace(processor, "        entry.seek(at: Int(byteOffset))", r"""
+        NSLog("Seek decoder target %f byte %lld discard %ld", target, byteOffset, seekFramesToDiscard)
+        entry.seek(at: Int(byteOffset))""")
 # Exercise the actual audio deck and interruption callbacks with a local file.
 replace(session, "        // Consume at most once. A retry must get a fresh address, and we", """
+        if song.id == 84 {
+            return PlaybackSource(url: URL.documentsDirectory.appending(path: "cbr.mp3"),
+                                  bitrate: 128000, format: "mp3", quality: .standard)
+        }
         if song.id == 83 {
             return PlaybackSource(url: URL.documentsDirectory.appending(path: "spectrum.wav"),
                                   bitrate: 1411200, format: "wav", quality: .standard)
@@ -356,6 +378,8 @@ xcrun simctl install "$device" "$app"
 docs="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents"
 cp build/fixtures/fixture.wav "$docs/interrupt.wav"
 cp build/fixtures/spectrum.wav "$docs/spectrum.wav"
+cp vendor/AudioStreaming/Tests/AudioStreamingTests/Fixtures/cbr.mp3 "$docs/cbr.mp3"
+export SIMCTL_CHILD_MELOX_SEEK_PREVIEW_ONLY="${MELOX_SEEK_PREVIEW_ONLY:-false}"
 export SIMCTL_CHILD_MELOX_LIBRARY_PREVIEW_ONLY="${MELOX_LIBRARY_PREVIEW_ONLY:-false}"
 launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/meloxout --stderr=/tmp/meloxerr "$device" "$bundle" -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN)
 echo "$launch"
@@ -387,6 +411,10 @@ if ! grep -qs DONE build/probe/report.txt; then
   sleep 5
   find "$HOME/Library/Logs/DiagnosticReports" -name 'MeloX*.ips' -exec cp {} build/probe/ \;
   if kill -0 "$pid" 2>/dev/null; then sample "$pid" 1 -file build/probe/sample.txt || true; fi
+fi
+if [[ "${MELOX_SEEK_PREVIEW_ONLY:-false}" == true ]]; then
+    grep -q '^DONE' build/probe/report.txt
+    exit
 fi
 # The custom cover fixture is a bright red logo with a white note. Saving
 # its file alone does not prove the header has replaced its placeholder.

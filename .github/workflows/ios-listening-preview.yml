@@ -13,6 +13,7 @@ on:
           - device-xcode26
           - library
           - library-xcode26
+          - seek-xcode26
         default: all
       compatibility_host:
         description: Host for Xcode 26.6 builds
@@ -30,7 +31,7 @@ concurrency:
 jobs:
   simulator:
     if: inputs.mode != 'device' && inputs.mode != 'device-xcode26'
-    runs-on: ${{ inputs.mode == 'library-xcode26' && (inputs.compatibility_host == 'arm64' && 'macos-26' || 'macos-26-intel') || 'xcode-27' }}
+    runs-on: ${{ endsWith(inputs.mode, '-xcode26') && (inputs.compatibility_host == 'arm64' && 'macos-26' || 'macos-26-intel') || 'xcode-27' }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v6
@@ -58,6 +59,7 @@ jobs:
           fi
       - name: Capture iPhone previews and run applicable checks
         env:
+          MELOX_SEEK_PREVIEW_ONLY: ${{ inputs.mode == 'seek-xcode26' }}
           MELOX_LIBRARY_PREVIEW_ONLY: ${{ startsWith(inputs.mode, 'library') }}
         run: bash Tools/Tests/preview_simulator.sh
       - uses: actions/upload-artifact@v7
@@ -70,7 +72,7 @@ jobs:
           retention-days: 7
 
   ipa:
-    if: inputs.mode != 'library' && inputs.mode != 'library-xcode26'
+    if: inputs.mode != 'library' && inputs.mode != 'library-xcode26' && inputs.mode != 'seek-xcode26'
     # Both SDKs use the same portrait layout. Xcode 27.2 also builds the newer platform APIs.
     runs-on: ${{ inputs.mode == 'device-xcode26' && (inputs.compatibility_host == 'arm64' && 'macos-26' || 'macos-26-intel') || 'xcode-27' }}
     timeout-minutes: 60
