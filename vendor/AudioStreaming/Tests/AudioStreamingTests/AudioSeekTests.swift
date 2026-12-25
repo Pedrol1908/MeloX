@@ -73,6 +73,28 @@ final class AudioSeekTests: XCTestCase {
             try baseline.feed(data)
             let reference = baseline.samples
             let file = try AVAudioFile(forReading: url)
+            if hint == kAudioFileMP3Type, reference.count / 2 != Int(file.length) {
+                let state = baseline.entry.audioStreamState
+                let packets = baseline.entry.processedPacketsState
+                print("MP3 EOF \(name): packets=\(packets.count) payload=\(packets.sizeTotal) dataOffset=\(state.dataOffset) declared=\(state.dataPacketCount) frameInfo=\(String(describing: state.packetTableInfo))")
+                let tail = try Decoder(data: data, hint: hint)
+                try tail.feed(data)
+                let buffer = AVAudioPCMBuffer(pcmFormat: AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 44_100, channels: 2, interleaved: true)!, frameCapacity: 4096)!
+                var frames: UInt32 = 4096
+                let status = AudioConverterFillComplexBuffer(try XCTUnwrap(tail.processor.audioConverter), { _, packets, _, _, _ in
+                    packets.pointee = 0
+                    return noErr
+                }, nil, &frames, buffer.mutableAudioBufferList, nil)
+                print("MP3 EOF converter status=\(status) tail=\(frames)")
+                let tagged = data + Data("TAG".utf8) + Data(repeating: 0, count: 125)
+                let withMetadata = try Decoder(data: tagged, hint: hint)
+                try withMetadata.feed(tagged)
+                print("MP3 EOF with ID3v1 packets=\(withMetadata.entry.processedPacketsState.count) frames=\(withMetadata.samples.count / 2)")
+                let chunked = try Decoder(data: data, hint: hint)
+                try chunked.feed(data.prefix(data.count - 1024))
+                try chunked.feed(data.suffix(1024))
+                print("MP3 EOF chunked packets=\(chunked.entry.processedPacketsState.count) frames=\(chunked.samples.count / 2)")
+            }
             XCTAssertEqual(reference.count / 2, Int(file.length), "Valid frame count: \(name).\(ext)")
             let native = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 4096)!
             try file.read(into: native)
