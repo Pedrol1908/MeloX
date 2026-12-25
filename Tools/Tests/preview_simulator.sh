@@ -162,17 +162,13 @@ extension LibraryStore {
 replace("MeloX/Features/Player/NowPlaying/NowPlayingView.swift",
         "guard usesAutoHidingAppleMusicInterface,\n                  showsLyricsControls,",
         "guard !MeloXDesignPreview.isEnabled, usesAutoHidingAppleMusicInterface,\n                  showsLyricsControls,")
-replace("MeloX/Features/Player/NowPlaying/NowPlayingControls.swift",
-        ".onDisappear { scrub.cancel() }", """
-        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("PreviewDrag"))) { note in
-            if note.object as? Bool == true {
-                scrub.editing(true, player: player)
-                scrub.binding(for: player, maximum: progressMaximum).wrappedValue = 70
-            } else {
-                scrub.cancel()
-            }
-        }
-        .onDisappear { scrub.cancel() }""")
+# Observe the actual rendered columns in the visible list, not just the audio clock.
+replace("MeloX/Features/Playlist/PlaylistTrackList.swift",
+        "        bars(animated ? levels : still)", """
+        bars(animated ? levels : still)
+            .onChange(of: levels) { _, visibleLevels in
+                if animated { ListeningPreviewProbe.meterFrames.append(visibleLevels) }
+            }""")
 replace("MeloX/Features/Playlist/PlaylistDetailView.swift",
         "if MeloXDesignPreview.isEnabled, id == MeloXDesignPreview.toplist.id {", """
         if id == ListeningPreviewProbe.collectionPlaylist.id {
@@ -314,7 +310,7 @@ with wave.open("build/fixtures/fixture.wav","wb") as f:
     f.writeframes(b''.join(struct.pack('<h',int(1000*math.sin(i*0.06269)))*2 for i in range(44100*12)))
 with wave.open("build/fixtures/spectrum.wav","wb") as f:
     f.setparams((2,2,44100,0,'NONE',''))
-    tone = b''.join(struct.pack('<h',int((3200+2600*math.sin(i*math.tau*4/44100))*
+    tone = b''.join(struct.pack('<h',int((12600+8000*math.sin(i*math.tau*3/44100))*
                            (math.sin(i*0.014)+0.42*math.sin(i*0.12)+0.15*math.sin(i*0.65))))*2 for i in range(44100))
     f.writeframes(tone*90)
 PY
@@ -365,7 +361,7 @@ launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/melox
 echo "$launch"
 pid=$(echo "$launch"|awk '{print $2}')
 for i in {1..480}; do
-    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud cloud-manage artwork headphones headphones-renamed headphones-beats headphones-max headphones-generic atmos-player paused atmos-lyrics scrub original lyrics-mixed atmos-settings queue playlist suggestions results dragging playlist-playing playlist-paused album-detail; do
+    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud cloud-manage artwork headphones headphones-renamed headphones-beats headphones-max headphones-generic atmos-player paused atmos-lyrics scrub original lyrics-mixed atmos-settings queue playlist suggestions results dragging playlist-playing playlist-playing-b playlist-paused album-detail melisma-lyrics melisma-player melisma-background-settings melisma-lyrics-settings; do
         if [[ ! -e "$docs/$name.done" ]] && grep -qs "^Capture $name$" "$docs/report.txt"; then
             xcrun simctl io "$device" screenshot "build/probe/$name.png"
             if [[ "$name" == library || "$name" == favorites || "$name" == suggestions ]]; then
@@ -445,7 +441,8 @@ screens = ("library", "library-light", "pins", "recent", "favorites-light", "pla
            "favorites-gradient", "favorites-collage", "favorites-photo", "cover-settings", "search-tab",
            "favorites-many", "favorites-nested", "cloud", "cloud-manage", "artwork", "paused", "queue", "scrub", "original",
            "atmos-player", "atmos-lyrics", "lyrics-mixed", "atmos-settings", "headphones",
-           "dragging", "playlist-playing", "playlist-paused", "album-detail",
+           "dragging", "playlist-playing", "playlist-playing-b", "playlist-paused", "album-detail",
+           "melisma-lyrics", "melisma-player", "melisma-background-settings", "melisma-lyrics-settings",
            "headphones-max", "headphones-generic", "headphones-renamed", "headphones-beats")
 assert "Per-port rename, distinct devices" in r
 assert "Default, customized and reset navigation checked" in r
@@ -453,6 +450,9 @@ assert "Interruption recovery and cancellation OK" in r
 assert "Hardware model and product ID checks OK" in r
 assert "Up Next preserved playback order and reordered mixed sources" in r
 assert "Playing row spectrum" in r
+assert r.count("Seek control OK") == 2 and "Audio deck after seek" in r
+assert "Melisma presentation pickers, persistence, restoration and reset OK" in r
+assert "Melisma controls, backdrop and stage OK" in r
 assert "Melisma timing OK" in r
 assert r.count("Melisma frame OK: translated true") == 2 and "Melisma frame OK: translated false" in r
 assert "Fixture output changes OK" in r

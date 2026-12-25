@@ -5,11 +5,12 @@ struct LyricsAppearanceSettingsView: View {
 
     var body: some View {
         @Bindable var settings = settings
-        @Bindable var appleMusicLyrics = settings.appleMusicLyrics
+        let appleMusicLyrics = settings.appleMusicLyrics
         @Bindable var interlude = settings.lyricsInterlude
 
         Form {
             Section {
+                Toggle("ui.settings.player_appearance.melisma", isOn: $settings.usesMelismaPresentation)
                 Picker("ui.settings.lyrics.appearance.style", selection: $settings.lyricsStyle) {
                     ForEach(LyricsStyle.allCases) { style in
                         Label(style.title, systemImage: style.systemImage)
@@ -29,23 +30,18 @@ struct LyricsAppearanceSettingsView: View {
                 }
 
                 if settings.lyricsStyle == .appleMusic {
-                    Toggle(isOn: $settings.usesMelismaRenderer) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(verbatim: "MelismaKit")
-                            Text("ui.settings.lyrics.appearance.melisma.description")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                    if !settings.usesMelismaPresentation {
+                        Toggle("ui.settings.lyrics.appearance.renderer_only", isOn: $settings.usesMelismaRenderer)
                     }
                     Picker(
                         "ui.settings.lyrics.appearance.motion_preset",
-                        selection: $appleMusicLyrics.motionPreset
+                        selection: $settings.lyricsPresentationSelection
                     ) {
                         ForEach(AppleMusicLyricsMotionPreset.allCases) {
                             preset in
-                            Text(preset.title).tag(preset)
+                            Text(preset.title).tag(Optional(preset))
                         }
+                        Text(verbatim: "MelismaKit").tag(AppleMusicLyricsMotionPreset?.none)
                     }
                 }
             } header: {
@@ -59,11 +55,11 @@ struct LyricsAppearanceSettingsView: View {
                    settings.lyricsStyle == .appleMusic {
                     LabeledContent(
                         L10n.string("ui.settings.lyrics.appearance.body_font_size"),
-                        value: L10n.format("ui.common.points", 36)
+                        value: L10n.format("ui.common.points", Int(settings.effectiveAppleMusicLyricsPrimaryFontSize))
                     )
                     LabeledContent(
                         L10n.string("ui.settings.lyrics.appearance.font_weight"),
-                        value: L10n.string("ui.settings.font_weight.bold")
+                        value: L10n.string("ui.settings.font_weight.heavy")
                     )
                 } else {
                     valueSlider(
@@ -237,6 +233,9 @@ struct LyricsAppearanceSettingsView: View {
     }
 
     private var styleDescription: String {
+        if settings.usesMelismaPresentation {
+            return L10n.string("ui.settings.player_appearance.melisma.detail")
+        }
         guard settings.lyricsStyle == .appleMusic else {
             return settings.lyricsStyle.description
         }

@@ -17,12 +17,17 @@ nonisolated struct PlaybackAudioSpectrumSnapshot:
     let mid: Float
     let high: Float
     let overall: Float
+    // Short, level-adaptive envelopes for small meters. The background keeps
+    // its independent slow response, including the original peak hold.
+    var meter: SIMD3<Float> = .zero
 }
 
 nonisolated final class SharedPlaybackAudioSpectrum: Sendable {
     private let revision = Atomic<UInt64>(0)
     private let lowAndMid = Atomic<UInt64>(0)
     private let highAndOverall = Atomic<UInt64>(0)
+    private let meterLowAndMid = Atomic<UInt64>(0)
+    private let meterHigh = Atomic<UInt32>(0)
     private let enabled = Atomic<Bool>(false)
 
     var isEnabled: Bool {
@@ -49,6 +54,8 @@ nonisolated final class SharedPlaybackAudioSpectrum: Sendable {
             Self.pack(snapshot.high, snapshot.overall),
             ordering: .relaxed
         )
+        meterLowAndMid.store(Self.pack(snapshot.meter.x, snapshot.meter.y), ordering: .relaxed)
+        meterHigh.store(snapshot.meter.z.bitPattern, ordering: .relaxed)
         revision.wrappingAdd(1, ordering: .releasing)
     }
 
@@ -61,6 +68,8 @@ nonisolated final class SharedPlaybackAudioSpectrum: Sendable {
             let packedHighAndOverall = highAndOverall.load(
                 ordering: .relaxed
             )
+            let meter = Self.unpack(meterLowAndMid.load(ordering: .relaxed))
+            let treble = Float(bitPattern: meterHigh.load(ordering: .relaxed))
             let endingRevision = revision.load(ordering: .acquiring)
             guard startingRevision == endingRevision else { continue }
 
@@ -70,7 +79,8 @@ nonisolated final class SharedPlaybackAudioSpectrum: Sendable {
                 low: lowAndMid.first,
                 mid: lowAndMid.second,
                 high: highAndOverall.first,
-                overall: highAndOverall.second
+                overall: highAndOverall.second,
+                meter: SIMD3(meter.first, meter.second, treble)
             )
         }
     }
@@ -116,6 +126,8 @@ nonisolated final class PlaybackAudioSpectrumAnalyzer {
     private var recentIndex = 0
     private var target = SIMD3<Float>(repeating: 0)
     private var current = SIMD3<Float>(repeating: 0)
+    private var meterLevel = SIMD3<Float>.zero
+    private var meterReference = SIMD3<Float>.zero
 
     init(sharedSpectrum: SharedPlaybackAudioSpectrum) {
         self.sharedSpectrum = sharedSpectrum
@@ -158,6 +170,8 @@ nonisolated final class PlaybackAudioSpectrumAnalyzer {
         recentIndex = 0
         target = .zero
         current = .zero
+        meterLevel = .zero
+        meterReference = .zero
         sharedSpectrum.publish(.zero)
     }
 
@@ -220,15 +234,18 @@ nonisolated final class PlaybackAudioSpectrumAnalyzer {
 
         guard analyzedSampleCount > 0 else { return }
         let divisor = Double(analyzedSampleCount)
+        let rms = SIMD3(sqrt(energy.x / divisor), sqrt(energy.y / divisor), sqrt(energy.z / divisor))
         let rawBands = SIMD3<Float>(
-            Self.normalizedPower(sqrt(energy.x / divisor)),
-            Self.normalizedPower(sqrt(energy.y / divisor)),
-            Self.normalizedPower(sqrt(energy.z / divisor))
+            Self.normalizedPower(rms.x), Self.normalizedPower(rms.y), Self.normalizedPower(rms.z)
         )
-        updateEnvelope(
-            with: Self.smootherstep(rawBands),
-            duration: Double(frameCount) / sampleRate
-        )
+        let duration = Double(frameCount) / sampleRate
+        // Compare 35 ms RMS to each band's own 600 ms baseline before any
+        // dB clipping. A loud, compressed song can still produce short peaks.
+        let sample = SIMD3<Float>(rms)
+        if meterReference == .zero { meterReference = sample }
+        meterReference += (sample - meterReference) * Float(1 - exp(-duration / 0.60))
+        meterLevel += (sample - meterLevel) * Float(1 - exp(-duration / 0.035))
+        updateEnvelope(with: Self.smootherstep(rawBands), duration: duration)
     }
 
     private func analyzeNoninterleaved(
@@ -326,7 +343,8 @@ nonisolated final class PlaybackAudioSpectrumAnalyzer {
                 low: current.x,
                 mid: current.y,
                 high: current.z,
-                overall: overall
+                overall: overall,
+                meter: min(SIMD3<Float>(repeating: 1), meterLevel / (meterReference * 1.8 + 0.003))
             )
         )
     }

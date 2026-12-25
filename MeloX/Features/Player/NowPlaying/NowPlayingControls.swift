@@ -1,5 +1,7 @@
 import AVKit
 import MediaPlayer
+import MelismaControls
+import UIKit
 import SwiftUI
 
 struct NowPlayingProgressControl: View {
@@ -12,42 +14,28 @@ struct NowPlayingProgressControl: View {
     var body: some View {
         let editing = scrub.isEditing
         let position = scrub.position(for: player)
-        let edge = editing ? -8.25 : 0.0
         VStack(spacing: 0) {
-            Slider(
-                value: scrub.binding(for: player, maximum: progressMaximum),
-                in: 0...progressMaximum,
-                onEditingChanged: { scrub.editing($0, player: player) }
+            PlaybackSeekSurface(
+                player: player, scrub: scrub, maximum: progressMaximum,
+                spokenValue: L10n.format("ui.player.progress_accessibility",
+                                         formatTime(position), formatTime(progressMaximum))
             )
-            // Keep native gesture cancellation, VoiceOver and keyboard seeking.
-            // Draw one clipped track so the system's expanding track cannot show through.
-            .sliderThumbVisibility(.hidden)
-            .mask { Color.clear }
-            .frame(height: 36)
-            .contentShape(.rect)
+            .frame(height: 44)
+            .padding(.top, -8)
             .overlay {
                 GeometryReader { proxy in
                     let fraction = min(max(position / progressMaximum, 0), 1)
                     HStack(spacing: 0) {
                         Color.white.opacity(editing ? 1 : 0.60)
                             .frame(width: proxy.size.width * fraction)
-                        Color.white.opacity(editing ? 0.26 : 0.24)
+                        Color.white.opacity(0.24)
                     }
                     .clipShape(Capsule())
                 }
-                .frame(height: editing ? 16.67 : 7)
-                .padding(.horizontal, edge)
+                .frame(height: 7)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
-            .accessibilityLabel("ui.player.progress")
-            .accessibilityValue(
-                L10n.format(
-                    "ui.player.progress_accessibility",
-                    formatTime(scrub.position(for: player)),
-                    formatTime(progressMaximum)
-                )
-            )
 
             HStack {
                 Text(formatTime(position))
@@ -57,8 +45,6 @@ struct NowPlayingProgressControl: View {
                 Text("−\(formatTime(max(progressMaximum - position, 0)))")
             }
             .foregroundStyle(.white.opacity(editing ? 1 : 0.44))
-            .padding(.horizontal, edge)
-            .offset(y: editing ? 3.5 : 0)
             .overlay {
                 Group {
                     if player.isAutoMixTransitioning {
@@ -79,6 +65,8 @@ struct NowPlayingProgressControl: View {
         }
         .frame(height: NowPlayingPortraitLayout.progressHeight)
         .animation(reduceMotion ? nil : .smooth(duration: 0.16), value: editing)
+        .preference(key: PlaybackSeekingKey.self, value: editing)
+        .onChange(of: song.id) { scrub.cancel() }
         .onDisappear { scrub.cancel() }
     }
 
@@ -90,6 +78,100 @@ struct NowPlayingProgressControl: View {
         guard value.isFinite else { return "0:00" }
         let seconds = max(0, Int(value))
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
+nonisolated struct PlaybackSeekingKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
+private struct PlaybackSeekSurface: UIViewRepresentable {
+    let player: PlayerStore
+    let scrub: PlaybackScrub
+    let maximum: TimeInterval
+    let spokenValue: String
+
+    func makeUIView(context: Context) -> PlaybackSeekControl {
+        let control = PlaybackSeekControl(frame: .zero)
+        control.isAccessibilityElement = true
+        control.accessibilityLabel = L10n.string("ui.player.progress")
+        control.accessibilityTraits = .adjustable
+        return control
+    }
+
+    func updateUIView(_ control: PlaybackSeekControl, context: Context) {
+        control.scrub = scrub
+        control.player = player
+        control.maximum = maximum
+        control.accessibilityValue = spokenValue
+    }
+}
+
+/// The entire track accepts touches, including the unplayed portion.
+/// Keep the decoder running while previewing and commit only on release.
+final class PlaybackSeekControl: UIControl {
+    weak var player: PlayerStore?
+    var scrub: PlaybackScrub?
+    var maximum: TimeInterval = 1
+
+    override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        begin(at: touch.location(in: self).x)
+    }
+
+    override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        move(to: touch.location(in: self).x)
+        return scrub?.isEditing == true
+    }
+
+    override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
+        finish(at: touch?.location(in: self).x)
+    }
+
+    override func cancelTracking(with event: UIEvent?) {
+        scrub?.cancel()
+        super.cancelTracking(with: event)
+    }
+
+    func begin(at x: CGFloat) -> Bool {
+        guard let player, player.currentSong != nil, let scrub, bounds.width > 0 else { return false }
+        scrub.editing(true, player: player)
+        move(to: x)
+        return true
+    }
+
+    func move(to x: CGFloat) {
+        guard let player, let scrub, scrub.isEditing, bounds.width > 0 else { return }
+        let fraction = min(max(x / bounds.width, 0), 1)
+        scrub.binding(for: player, maximum: maximum, seeksOutsideDrag: false).wrappedValue =
+            maximum * Double(effectiveUserInterfaceLayoutDirection == .rightToLeft ? 1 - fraction : fraction)
+    }
+
+    func finish(at x: CGFloat?) {
+        guard let x, let player, let scrub, scrub.isEditing else {
+            scrub?.cancel()
+            return
+        }
+        move(to: x)
+        scrub.editing(false, player: player)
+    }
+
+    override var canBecomeFirstResponder: Bool { true }
+    override var keyCommands: [UIKeyCommand]? {
+        [UIKeyCommand(input: UIKeyCommand.inputLeftArrow, modifierFlags: [], action: #selector(stepBack)),
+         UIKeyCommand(input: UIKeyCommand.inputRightArrow, modifierFlags: [], action: #selector(stepForward))]
+    }
+
+    override func accessibilityIncrement() { stepForward() }
+    override func accessibilityDecrement() { stepBack() }
+    @objc private func stepForward() { adjust(10) }
+    @objc private func stepBack() { adjust(-10) }
+
+    private func adjust(_ offset: TimeInterval) {
+        guard let player, scrub?.isEditing == false else { return }
+        player.seek(to: min(max(player.progress + offset, 0), maximum))
     }
 }
 
@@ -247,7 +329,79 @@ struct NowPlayingTransportControls: View {
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
     @Environment(PlayerStore.self) private var player
 
+    @Environment(AppSettings.self) private var settings
     var presentation: Presentation = .standard
+
+    @ViewBuilder private var standardButtons: some View {
+        Button {
+            Task { await player.previous() }
+        } label: {
+            Image(systemName: "backward.fill")
+                .font(.system(size: isTablet ? 24 : (isPortrait ? 28.5 : 34), weight: .medium))
+                .frame(width: controlDiameter, height: controlDiameter)
+                .contentShape(.circle)
+        }
+        .buttonStyle(
+            NowPlayingTransportButtonStyle(
+                reducesMotion: accessibilityReduceMotion,
+                diameter: controlDiameter
+            )
+        )
+        .accessibilityLabel("ui.player.previous")
+
+        Spacer(minLength: isTablet ? 0 : nil)
+
+        Button {
+            player.togglePlayback()
+        } label: {
+            Image(systemName: player.showsPauseButton ? "pause.fill" : "play.fill")
+                .font(.system(size: isTablet ? 30 : (isPortrait ? (player.showsPauseButton ? 47.5 : 42) : 48), weight: .medium))
+                .contentTransition(accessibilityReduceMotion ? .identity : .symbolEffect(.replace))
+                .animation(accessibilityReduceMotion ? nil : .snappy(duration: 0.2), value: player.showsPauseButton)
+            .frame(width: controlDiameter, height: controlDiameter)
+            .contentShape(.circle)
+        }
+        .buttonStyle(
+            NowPlayingTransportButtonStyle(
+                reducesMotion: accessibilityReduceMotion,
+                diameter: controlDiameter
+            )
+        )
+        .accessibilityLabel(
+            player.showsPauseButton
+                ? L10n.string("ui.player.pause")
+                : L10n.string("ui.common.play")
+        )
+
+        Spacer(minLength: isTablet ? 0 : nil)
+
+        Button {
+            Task { await player.next() }
+        } label: {
+            Image(systemName: "forward.fill")
+                .font(.system(size: isTablet ? 24 : (isPortrait ? 28.5 : 34), weight: .medium))
+                .frame(width: controlDiameter, height: controlDiameter)
+                .contentShape(.circle)
+        }
+        .buttonStyle(
+            NowPlayingTransportButtonStyle(
+                reducesMotion: accessibilityReduceMotion,
+                diameter: controlDiameter
+            )
+        )
+        .accessibilityLabel("ui.player.next")
+    }
+
+    private var transportConfiguration: MelismaControls.ControlConfiguration {
+        .init(
+            metrics: .init(hitSize: controlDiameter, playSymbolSize: isTablet ? 30 : 46,
+                           skipSymbolSize: isTablet ? 38 : (isPortrait ? 49 : 54)),
+            accessibilityLabels: .init(
+                play: L10n.string("ui.common.play"), pause: L10n.string("ui.player.pause"),
+                previous: L10n.string("ui.player.previous"), next: L10n.string("ui.player.next")
+            )
+        )
+    }
 
     private var isTablet: Bool { presentation == .tablet }
     private var isPortrait: Bool { presentation == .portrait }
@@ -274,63 +428,22 @@ struct NowPlayingTransportControls: View {
 
             if !isPortrait { Spacer(minLength: isTablet ? 0 : nil) }
 
-            Button {
-                Task { await player.previous() }
-            } label: {
-                Image(systemName: "backward.fill")
-                    .font(.system(size: isTablet ? 24 : (isPortrait ? 28.5 : 34), weight: .medium))
-                    .frame(width: controlDiameter, height: controlDiameter)
-                    .contentShape(.circle)
+            if settings.usesMelismaPresentation {
+                let config = transportConfiguration
+                MelismaControls.SkipButton(direction: .previous, configuration: config) {
+                    Task { await player.previous() }
+                }
+                Spacer(minLength: isTablet ? 0 : nil)
+                MelismaControls.PlayPauseButton(isPlaying: player.showsPauseButton, configuration: config) {
+                    player.togglePlayback()
+                }
+                Spacer(minLength: isTablet ? 0 : nil)
+                MelismaControls.SkipButton(direction: .next, configuration: config) {
+                    Task { await player.next() }
+                }
+            } else {
+                standardButtons
             }
-            .buttonStyle(
-                NowPlayingTransportButtonStyle(
-                    reducesMotion: accessibilityReduceMotion,
-                    diameter: controlDiameter
-                )
-            )
-            .accessibilityLabel("ui.player.previous")
-
-            Spacer(minLength: isTablet ? 0 : nil)
-
-            Button {
-                player.togglePlayback()
-            } label: {
-                Image(systemName: player.showsPauseButton ? "pause.fill" : "play.fill")
-                    .font(.system(size: isTablet ? 30 : (isPortrait ? (player.showsPauseButton ? 47.5 : 42) : 48), weight: .medium))
-                    .contentTransition(accessibilityReduceMotion ? .identity : .symbolEffect(.replace))
-                    .animation(accessibilityReduceMotion ? nil : .snappy(duration: 0.2), value: player.showsPauseButton)
-                .frame(width: controlDiameter, height: controlDiameter)
-                .contentShape(.circle)
-            }
-            .buttonStyle(
-                NowPlayingTransportButtonStyle(
-                    reducesMotion: accessibilityReduceMotion,
-                    diameter: controlDiameter
-                )
-            )
-            .accessibilityLabel(
-                player.showsPauseButton
-                    ? L10n.string("ui.player.pause")
-                    : L10n.string("ui.common.play")
-            )
-
-            Spacer(minLength: isTablet ? 0 : nil)
-
-            Button {
-                Task { await player.next() }
-            } label: {
-                Image(systemName: "forward.fill")
-                    .font(.system(size: isTablet ? 24 : (isPortrait ? 28.5 : 34), weight: .medium))
-                    .frame(width: controlDiameter, height: controlDiameter)
-                    .contentShape(.circle)
-            }
-            .buttonStyle(
-                NowPlayingTransportButtonStyle(
-                    reducesMotion: accessibilityReduceMotion,
-                    diameter: controlDiameter
-                )
-            )
-            .accessibilityLabel("ui.player.next")
 
             if !isPortrait { Spacer(minLength: isTablet ? 0 : nil) }
 

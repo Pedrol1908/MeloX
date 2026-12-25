@@ -1,6 +1,8 @@
 #if DEBUG && targetEnvironment(simulator)
 import AVFoundation
 import MelismaKit
+import MelismaStage
+import MelismaControls
 import MelismaModel
 import SwiftUI
 import UIKit
@@ -56,6 +58,8 @@ struct ListeningPreviewProbe: View {
                         AlbumDetailView(context: AlbumRouteContext(Self.collectionAlbum))
                     }
                 }
+            case 16:
+                NavigationStack { LyricsAppearanceSettingsView() }
             default: Color.black
             }
         }
@@ -67,6 +71,7 @@ struct ListeningPreviewProbe: View {
         settings.usesMelismaRenderer = true
         settings.lyricsTapToSeek = true
         checkLyricTimeline()
+        checkPresentationPreferences()
         settings.lyricsTranslationEnabled = true
         settings.appleMusicLyricsInterfaceAutoHideDelay = 15
         settings.automaticallyCachesFrequentlyPlayedSongs = true
@@ -91,9 +96,7 @@ struct ListeningPreviewProbe: View {
         screen = 1
         await capture("atmos-lyrics")
         checkLyricSurface(translated: true)
-        NotificationCenter.default.post(name: Notification.Name("PreviewDrag"), object: true)
-        await capture("dragging")
-        NotificationCenter.default.post(name: Notification.Name("PreviewDrag"), object: false)
+        await checkSeekControl(captureDrag: true)
         player.setPreviewPlaying(true)
         precondition(player.effectivePlaybackQuality == .lossless && !player.hasAtmosSource)
         precondition(settings.quality == originalQuality && settings.cellularQuality == cellularQuality)
@@ -113,6 +116,7 @@ struct ListeningPreviewProbe: View {
         await capture("lyrics-mixed")
         checkLyricSurface(translated: true)
         lyrics.setPreviewLines(previous)
+        await checkPresentation()
         player.setPreviewPlaying(false)
         settings.decorativeAtmosBadge = true
         screen = 13
@@ -197,23 +201,150 @@ struct ListeningPreviewProbe: View {
     }
 
     private func checkCollectionPages() async {
+        settings.playerBackgroundAudioResponseEnabled = false
         let songs = Self.collectionPlaylist.tracks
         await player.play(songs[0], in: songs)
         precondition(player.currentSong?.id == 83)
         screen = 14
         await capture("playlist-playing")
-        var samples = [Float]()
-        for _ in 0..<12 {
-            samples.append(player.currentAudioSpectrum.overall)
-            try? await Task.sleep(for: .milliseconds(45))
+        Self.meterFrames = []
+        try? await Task.sleep(for: .seconds(1.3))
+        let frames = Self.meterFrames
+        precondition(frames.count > 3, "The visible meter did not redraw")
+        let ranges = (0..<5).map { column -> Float in
+            let values = frames.map { $0[column] }
+            return (values.max()! - values.min()!) * 11
         }
-        let range = (samples.max() ?? 0) - (samples.min() ?? 0)
-        log("Playing row spectrum \(player.currentAudioSpectrum.overall), decoder \(player.previewDecoderTime), variation \(range)")
-        precondition(range > 0, "The playing row did not receive changing levels")
+        log("Playing row spectrum \(frames.count) frames, decoder \(player.previewDecoderTime), height variation \(ranges)")
+        precondition(ranges.filter { $0 > 2 }.count >= 3, "Playing columns barely moved")
+        await capture("playlist-playing-b")
+        screen = 11
+        try? await Task.sleep(for: .seconds(1.2))
+        await checkSeekControl(captureDrag: false)
+        for _ in 0..<40 where abs(player.previewDecoderTime - 45) > 3 {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        log("Audio deck after seek \(player.previewDecoderTime)")
+        precondition(abs(player.previewDecoderTime - 45) < 4)
+        screen = 14
         if player.isPlaying { player.togglePlayback() }
         await capture("playlist-paused")
+        let count = Self.meterFrames.count
+        try? await Task.sleep(for: .milliseconds(260))
+        precondition(Self.meterFrames.count == count, "Paused meter is still updating")
         screen = 15
         await capture("album-detail")
+    }
+
+    static var meterFrames: [[Float]] = []
+
+    private func mounted<T: UIView>(_ type: T.Type) -> [T] {
+        func matches(_ root: UIView) -> [T] {
+            if let view = root as? T { return [view] }
+            return root.subviews.flatMap { matches($0) }
+        }
+        return UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows).flatMap { matches($0) }
+    }
+
+    private func checkSeekControl(captureDrag: Bool) async {
+        guard let control = mounted(PlaybackSeekControl.self).first,
+              let window = control.window, let scrub = control.scrub else {
+            preconditionFailure("Missing mounted seek control")
+        }
+        let width = control.bounds.width
+        precondition(width > 180 && control.bounds.height >= 44)
+        for fraction: CGFloat in [0.08, 0.5, 0.92] {
+            let point = control.convert(CGPoint(x: width * fraction, y: 26), to: window)
+            let hit = window.hitTest(point, with: nil)
+            log("Seek hit \(fraction): \(String(describing: hit.map { type(of: $0) }))")
+            precondition(hit === control, "Visible progress track is blocked")
+        }
+        let revision = player.seekRevision
+        precondition(control.begin(at: width * 0.12))
+        control.move(to: -5)
+        precondition(scrub.preview == 0)
+        control.move(to: width + 10)
+        precondition(scrub.preview == control.maximum)
+        control.move(to: width / 2)
+        precondition(scrub.preview == control.maximum / 2 && player.seekRevision == revision)
+        if captureDrag {
+            await capture("dragging")
+            control.cancelTracking(with: nil)
+            precondition(player.seekRevision == revision && !scrub.isEditing)
+        } else {
+            control.finish(at: width / 2)
+            control.finish(at: width / 2)
+            precondition(player.seekRevision == revision + 1 && !scrub.isEditing)
+        }
+        log("Seek control OK: hit test, bounds, preview, cancel \(captureDrag)")
+    }
+
+    private func checkPresentationPreferences() {
+        let name = UUID().uuidString
+        let scratch = UserDefaults(suiteName: name)!
+        defer { scratch.removePersistentDomain(forName: name) }
+        let prefs = AppSettings(defaults: scratch)
+        precondition(!prefs.usesMelismaPresentation)
+        prefs.playerBackgroundStyle = .blurredArtwork
+        prefs.lyricsStyle = .eva
+        prefs.appleMusicLyrics.motionPreset = .custom
+        prefs.usesMelismaRenderer = false
+        prefs.backgroundSelection = nil
+        precondition(prefs.usesMelismaPresentation && prefs.lyricsPresentationSelection == nil)
+        let restored = AppSettings(defaults: scratch)
+        precondition(restored.lyricsStyle == .appleMusic && restored.backgroundSelection == nil)
+        restored.usesMelismaPresentation = false
+        precondition(restored.lyricsStyle == .eva && restored.backgroundSelection == .blurredArtwork)
+        precondition(!restored.usesMelismaRenderer && restored.lyricsPresentationSelection == .custom)
+        restored.lyricsPresentationSelection = nil
+        precondition(restored.backgroundSelection == nil && restored.lyricsStyle == .appleMusic)
+        restored.backgroundSelection = .flowingLight
+        precondition(!restored.usesMelismaPresentation && restored.lyricsStyle == .eva)
+        restored.usesMelismaPresentation = true
+        restored.lyricsPresentationSelection = .appleMusic26
+        precondition(restored.backgroundSelection == .flowingLight && restored.lyricsStyle == .appleMusic)
+        restored.usesMelismaPresentation = true
+        restored.resetPlayerSettings()
+        precondition(!AppSettings(defaults: scratch).usesMelismaPresentation)
+        log("Melisma presentation pickers, persistence, restoration and reset OK")
+    }
+
+    private func checkPresentation() async {
+        settings.usesMelismaRenderer = false
+        settings.lyricsPresentationSelection = nil
+        await capture("melisma-lyrics")
+        guard let stage = mounted(MelismaStageView.self).first,
+              let viewport = stage.stageConfiguration.lyricsFrame else {
+            preconditionFailure("Missing stage or lyrics viewport")
+        }
+        let lyricsView = stage.lyricsView
+        log("Stage canvas \(stage.bounds), panel \(viewport), composite \(lyricsView.isComposingIntoExternalSurface), artwork \(stage.artwork != nil)")
+        precondition(lyricsView.isComposingIntoExternalSurface && viewport.height > 120)
+        precondition(lyricsView.document?.groups.count == lyrics.lyrics.count && lyricsView.lastFrame != nil)
+        precondition(lyricsView.configuration.content.showsTranslation && lyricsView.onLineTap != nil)
+        precondition(lyricsView.configuration.effects.topEdgeFadeFraction > 0)
+        precondition(mounted(PlayPauseButtonView.self).count == 1 && mounted(SkipButtonView.self).count == 2)
+        guard let track = mounted(PlaybackSeekControl.self).first else { preconditionFailure("Missing track") }
+        precondition(viewport.maxY < track.convert(track.bounds, to: stage).minY)
+        let middle = stage.convert(CGPoint(x: viewport.midX, y: viewport.midY), to: stage.window)
+        let target = stage.window?.hitTest(middle, with: nil)
+        log("Stage lyric hit \(String(describing: target.map { type(of: $0) }))")
+        precondition(target?.isDescendant(of: lyricsView) == true || target === lyricsView)
+        screen = 11
+        await capture("melisma-player")
+        guard let background = mounted(MelismaStageView.self).first else { preconditionFailure() }
+        precondition(background.stageConfiguration.lyricsFrame == nil && background.lyricsView.document == nil)
+        precondition(!background.isUserInteractionEnabled && background.lyricsView.isComposingIntoExternalSurface)
+        precondition(mounted(PlayPauseButtonView.self).first?.isPlaying == player.showsPauseButton)
+        screen = 13
+        await capture("melisma-background-settings")
+        screen = 16
+        await capture("melisma-lyrics-settings")
+        settings.backgroundSelection = .appleMusicBackdrop
+        precondition(!settings.usesMelismaPresentation && !settings.usesMelismaRenderer)
+        settings.usesMelismaRenderer = true
+        log("Melisma controls, backdrop and stage OK")
     }
 
     private func checkLyricTimeline() {

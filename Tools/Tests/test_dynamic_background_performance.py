@@ -98,6 +98,26 @@ func referenceMotionValue(songID: Int, phase: Double, channel: Int) -> Double {
         for _ in 0..<15 { analyzer.process(buffer: buffer) }
         precondition(shared.snapshot().overall > 0, "Enabled spectrum analyzer should publish non-zero energy")
 
+        // Sustained loud passages used to pin the background close to 1.
+        // Modulate a full-scale signal and measure the actual short envelope.
+        var levels = [Float]()
+        for frame in 0..<100 {
+            let gain: Float = (frame / 5).isMultiple(of: 2) ? 0.98 : 0.38
+            for ch in 0..<2 {
+                let ptr = buffer.floatChannelData![ch]
+                for i in 0..<1024 { ptr[i] = gain * sin(Float(i) * 0.05) }
+            }
+            analyzer.process(buffer: buffer)
+            if frame > 30 { levels.append(shared.snapshot().meter.y) }
+        }
+        precondition(levels.max()! - levels.min()! > 0.25, "Meter stuck on a loud track")
+        for ch in 0..<2 {
+            let ptr = buffer.floatChannelData![ch]
+            for i in 0..<1024 { ptr[i] = 0 }
+        }
+        for _ in 0..<20 { analyzer.process(buffer: buffer) }
+        precondition(shared.snapshot().meter.y < 0.01, "Meter did not fall back to silence")
+
         shared.setEnabled(false)
         precondition(shared.snapshot() == .zero, "Disabling spectrum analyzer must clear published snapshot")
 

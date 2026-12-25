@@ -372,23 +372,30 @@ private struct CollectionPlaybackBars: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
 
+    @State private var levels: [Float] = [0, 0, 0, 0, 0]
+
     var body: some View {
-        Group {
-            if player.isPlaying && !reduceMotion && phase == .active {
-                TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { _ in
-                    let levels = player.currentAudioSpectrum
-                    bars([levels.high, levels.mid, levels.low, levels.overall * 0.78,
-                          (levels.mid + levels.high) * 0.42])
+        let animated = player.isPlaying && !reduceMotion && phase == .active
+        let still: [Float] = player.isPlaying ? [0.36, 0.72, 1, 0.6, 0.32] : [0, 0, 0, 0, 0]
+        bars(animated ? levels : still)
+            .frame(width: 16, height: 14)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .task(id: animated) {
+                guard animated else { return }
+                player.beginAudioSpectrumObservation()
+                defer { player.endAudioSpectrumObservation() }
+                var previous = SIMD3<Float>.zero
+                while !Task.isCancelled {
+                    let bands = player.currentAudioSpectrum.meter
+                    // Offset the two trailing columns by one sample so a kick
+                    // or snare propagates across the five bars.
+                    levels = [bands.z * 0.82, bands.y, bands.x,
+                              previous.x * 0.40 + previous.y * 0.55, previous.z * 0.72]
+                    previous = bands
+                    do { try await Task.sleep(for: .milliseconds(40)) } catch { break }
                 }
-                .onAppear { player.beginAudioSpectrumObservation() }
-                .onDisappear { player.endAudioSpectrumObservation() }
-            } else {
-                bars(player.isPlaying ? [0.36, 0.72, 1, 0.6, 0.32] : [0, 0, 0, 0, 0])
             }
-        }
-        .frame(width: 16, height: 14)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 
     private func bars(_ levels: [Float]) -> some View {

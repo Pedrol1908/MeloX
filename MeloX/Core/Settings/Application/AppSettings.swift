@@ -183,6 +183,7 @@ final class AppSettings {
         static let playerBackgroundSaturation = "playerBackgroundSaturation"
         static let shrinksPausedArtwork = "shrinksPausedArtwork"
         static let decorativeAtmosBadge = "player.decorativeAtmosBadge"
+        static let usesMelismaPresentation = "player.melismaPresentation"
         static let lyricsStyle = "lyricsStyle"
         static let appleMusicLyricsInterfaceAutoHideDelay =
             "appleMusicLyricsInterfaceAutoHideDelay"
@@ -691,8 +692,41 @@ final class AppSettings {
         didSet { defaults.set(usesMelismaRenderer, forKey: "lyrics.useMelisma") }
     }
 
+    // A presentation is an override. Keep the user's previous choices intact.
+    var usesMelismaPresentation: Bool {
+        didSet { defaults.set(usesMelismaPresentation, forKey: Key.usesMelismaPresentation) }
+    }
+
+    private var savedLyricsStyle: LyricsStyle {
+        didSet { defaults.set(savedLyricsStyle.rawValue, forKey: Key.lyricsStyle) }
+    }
+
     var lyricsStyle: LyricsStyle {
-        didSet { defaults.set(lyricsStyle.rawValue, forKey: Key.lyricsStyle) }
+        get { usesMelismaPresentation ? .appleMusic : savedLyricsStyle }
+        set {
+            if newValue != .appleMusic { usesMelismaPresentation = false }
+            savedLyricsStyle = newValue
+        }
+    }
+
+    // nil is the shared MelismaKit entry in both pickers.
+    var backgroundSelection: PlayerBackgroundStyle? {
+        get { usesMelismaPresentation ? nil : playerBackgroundStyle }
+        set {
+            if let newValue { playerBackgroundStyle = newValue }
+            usesMelismaPresentation = newValue == nil
+        }
+    }
+
+    var lyricsPresentationSelection: AppleMusicLyricsMotionPreset? {
+        get { usesMelismaPresentation ? nil : appleMusicLyrics.motionPreset }
+        set {
+            if let newValue {
+                savedLyricsStyle = .appleMusic
+                appleMusicLyrics.motionPreset = newValue
+            }
+            usesMelismaPresentation = newValue == nil
+        }
     }
 
     var appleMusicLyricsInterfaceAutoHideDelay: Double {
@@ -1385,12 +1419,13 @@ final class AppSettings {
         shrinksPausedArtwork = defaults.object(forKey: Key.shrinksPausedArtwork) as? Bool ?? true
         decorativeAtmosBadge = defaults.bool(forKey: Key.decorativeAtmosBadge)
         usesMelismaRenderer = defaults.object(forKey: "lyrics.useMelisma") as? Bool ?? true
+        usesMelismaPresentation = defaults.bool(forKey: Key.usesMelismaPresentation)
         let storedLyricsStyle = defaults.string(forKey: Key.lyricsStyle) ?? ""
         switch storedLyricsStyle {
         case "spotlight":
-            lyricsStyle = .eva
+            savedLyricsStyle = .eva
         default:
-            lyricsStyle = LyricsStyle(rawValue: storedLyricsStyle) ?? .appleMusic
+            savedLyricsStyle = LyricsStyle(rawValue: storedLyricsStyle) ?? .appleMusic
         }
         let storedAppleMusicInterfaceAutoHideDelay = defaults.object(
             forKey: Key.appleMusicLyricsInterfaceAutoHideDelay
@@ -1862,6 +1897,7 @@ final class AppSettings {
         shrinksPausedArtwork = true
         decorativeAtmosBadge = false
         usesMelismaRenderer = true
+        usesMelismaPresentation = false
         lyricsStyle = .appleMusic
         lyricsInterlude.reset()
         appleMusicLyricsInterfaceAutoHideDelay =

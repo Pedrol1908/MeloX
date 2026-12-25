@@ -762,6 +762,9 @@
 "ui.common.from_top_percent" = "%ld%% from Top";
 "ui.common.character_widths" = "%.1f Character Widths";
 "ui.settings.lyrics.appearance.style" = "Lyrics Style";
+"ui.settings.player_appearance.melisma" = "MelismaKit presentation";
+"ui.settings.player_appearance.melisma.detail" = "Use MelismaKit for playback buttons, animated artwork backgrounds and lyrics compositing. Switch off to restore your previous settings.";
+"ui.settings.lyrics.appearance.renderer_only" = "Use MelismaKit for lyrics only";
 "ui.settings.lyrics.appearance.melisma.description" = "MelismaKit is a third-party, open-source lyrics rendering library developed independently of MeloX.";
 "ui.settings.lyrics.appearance.motion_preset" = "Presentation Preset";
 "ui.settings.lyrics.appearance.section.style" = "Style";
@@ -790,7 +793,7 @@
 "ui.settings.lyrics.appearance.upcoming_text" = "Upcoming Text";
 "ui.settings.lyrics.appearance.section.apple_music_focus" = "Apple Music Focus";
 "ui.settings.lyrics.appearance.focus.footer" = "While browsing, the current lyric can remain the only focused line. Per-line dimming and blur return when following resumes.";
-"ui.settings.lyrics.appearance.typography.footer.fixed" = "This presentation uses fixed 36-point bold text. Switch to Custom to adjust the body font size and weight.";
+"ui.settings.lyrics.appearance.typography.footer.fixed" = "This presentation uses 34-point heavy text. Switch to Custom to adjust the font size and weight.";
 "ui.settings.lyrics.appearance.typography.footer" = "Font size is the lyric body baseline and translations scale proportionally. EVA inherits font scaling, while Text PV preserves each template's typography and glyph styling.";
 "ui.settings.lyrics.appearance.interlude.footer" = "%@ The indicator scrolls in as an independent lyric focus and hands focus directly to the next line when it ends. Dot size and timing use fixed iOS 26.6 parameters.";
 "ui.settings.lyrics.content.show_romanization" = "Show Pronunciation (Romanization)";

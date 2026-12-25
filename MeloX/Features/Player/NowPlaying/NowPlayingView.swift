@@ -15,6 +15,7 @@ struct NowPlayingView: View {
 
     @State private var pageTransition: NowPlayingTransitionCoordinator
     @State private var showsLyricsControls = true
+    @State private var isSeeking = false
     @State private var appleMusicControlsActivityGeneration = 0
     @State private var highlightedLyricID: LyricLine.ID?
     @State private var showsTextPVLandscapeSuggestion = false
@@ -44,7 +45,7 @@ struct NowPlayingView: View {
                 if usesMonochromeLyricsBackground {
                     Color.black
                         .ignoresSafeArea()
-                } else {
+                } else if !settings.usesMelismaPresentation {
                     NowPlayingBackground(
                         artworkURL:
                             player.currentSong?
@@ -143,6 +144,17 @@ struct NowPlayingView: View {
                 }
             }
         }
+        .backgroundPreferenceValue(MelismaViewportKey.self) { viewport in
+            if settings.usesMelismaPresentation, let song = player.currentSong {
+                NowPlayingMelismaStage(
+                    song: song, lyrics: lyrics,
+                    viewport: page == .lyrics ? viewport : nil,
+                    isInterfaceHidden: hidesLyricsControls,
+                    onInterfaceVisibilityChange: setAppleMusicLyricsControlsVisible
+                )
+                .ignoresSafeArea()
+            }
+        }
         .onGeometryChange(for: CGSize.self) { proxy in
             proxy.size
         } action: { size in
@@ -189,9 +201,12 @@ struct NowPlayingView: View {
                 showsTextPVLandscapeSuggestion = false
             }
         }
+        .onPreferenceChange(PlaybackSeekingKey.self) { isSeeking = $0 }
+        .onChange(of: isSeeking) { registerAppleMusicControlsActivity() }
         .task(id: appleMusicControlsActivityGeneration) {
             guard usesAutoHidingAppleMusicInterface,
                   showsLyricsControls,
+                  !isSeeking,
                   !accessibilityVoiceOverEnabled else {
                 return
             }
@@ -207,7 +222,7 @@ struct NowPlayingView: View {
                 return
             }
             guard !Task.isCancelled,
-                  usesAutoHidingAppleMusicInterface else {
+                  usesAutoHidingAppleMusicInterface, !isSeeking else {
                 return
             }
 
@@ -292,8 +307,7 @@ struct NowPlayingView: View {
             songID: player.currentSong?.id,
             isPlaybackReady: !player.isLoading,
             isEnabled:
-                settings.playerBackgroundStyle
-                    == .flowingLight
+                settings.backgroundSelection == .flowingLight
                     && settings
                         .playerBackgroundBeatEffectsEnabled
                     && player.currentSong?.isPodcastProgram != true
@@ -883,7 +897,7 @@ struct NowPlayingView: View {
             return
         }
 
-        guard showsLyricsControls,
+        guard showsLyricsControls, !isSeeking,
               !accessibilityVoiceOverEnabled else {
             return
         }

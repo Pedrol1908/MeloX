@@ -8,13 +8,15 @@ struct PlayerAppearanceSettingsView: View {
 
         Form {
             Section {
+                Toggle("ui.settings.player_appearance.melisma", isOn: $settings.usesMelismaPresentation)
                 Picker(
                     "ui.settings.player_appearance.background_style",
-                    selection: $settings.playerBackgroundStyle
+                    selection: $settings.backgroundSelection
                 ) {
                     ForEach(PlayerBackgroundStyle.allCases) { style in
-                        Text(style.title).tag(style)
+                        Text(style.title).tag(Optional(style))
                     }
+                    Text(verbatim: "MelismaKit").tag(PlayerBackgroundStyle?.none)
                 }
 
                 valueSlider(
@@ -26,7 +28,7 @@ struct PlayerAppearanceSettingsView: View {
                         L10n.percent(settings.playerBackgroundSaturation)
                 )
 
-                if settings.playerBackgroundStyle != .blurredArtwork {
+                if settings.backgroundSelection != .blurredArtwork {
                     Picker(
                         "ui.settings.player_appearance.render_quality",
                         selection: $settings.playerBackgroundRenderQuality
@@ -51,7 +53,7 @@ struct PlayerAppearanceSettingsView: View {
                             L10n.percent(settings.playerBackgroundMotionIntensity)
                     )
 
-                    if settings.playerBackgroundStyle == .flowingLight {
+                    if settings.backgroundSelection == .flowingLight {
                         Toggle(
                             "ui.settings.player_appearance.beat_vignette",
                             isOn:
@@ -116,7 +118,9 @@ struct PlayerAppearanceSettingsView: View {
     }
 
     private var backgroundFooter: String {
-        switch settings.playerBackgroundStyle {
+        switch settings.backgroundSelection {
+        case nil:
+            L10n.string("ui.settings.player_appearance.melisma.detail")
         case .appleMusicBackdrop:
             L10n.string("ui.settings.player_appearance.background.apple_music.footer")
         case .flowingLight:

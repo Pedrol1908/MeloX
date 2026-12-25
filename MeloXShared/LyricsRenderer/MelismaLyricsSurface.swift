@@ -1,6 +1,10 @@
 import SwiftUI
 import MelismaKit
 import MelismaModel
+#if os(iOS)
+import MelismaBackground
+import MelismaStage
+#endif
 
 struct MelismaLyricsSurface {
     @Environment(\.self) private var environment
@@ -16,6 +20,17 @@ struct MelismaLyricsSurface {
     var isInterfaceHidden = false
     var onInterfaceVisibilityChange: ((Bool) -> Void)? = nil
     var onShareLyric: ((LyricLine) -> Void)? = nil
+
+    #if os(iOS)
+    struct Stage {
+        let configuration: MelismaStageConfiguration
+        let artwork: CGImage?
+        let reactive: Bool
+        let foreground: Bool
+        let visibleRatio: Double
+    }
+    var stage: Stage? = nil
+    #endif
 
     final class Coordinator {
         var lines: [LyricLine] = []
@@ -114,9 +129,17 @@ struct MelismaLyricsSurface {
         config.appearance.contentOpacity = 0.88
         config.appearance.inactiveRowOpacity = profile == nil ? 0.90 : 0.80
         config.effects.blurTransition = 0.40
-        // The SwiftUI mask follows the controls. Avoid fading the same rows twice.
-        config.effects.topEdgeFadeFraction = 0
-        config.effects.bottomEdgeFadeFraction = 0
+        // The stand-alone surface is masked by SwiftUI. On the shared
+        // canvas only the lyric pass should fade at the controls.
+        if let stage {
+            let fraction = max(0.45, stage.visibleRatio)
+            config.layout.focusPosition = (config.layout.focusPosition ?? 0.06) / fraction
+            config.effects.topEdgeFadeFraction = 0.06 / fraction
+            config.effects.bottomEdgeFadeFraction = isInterfaceHidden ? 0.08 : 0.16
+        } else {
+            config.effects.topEdgeFadeFraction = 0
+            config.effects.bottomEdgeFadeFraction = 0
+        }
         if view.visibleCanvasRect != visibleCanvasRect { view.visibleCanvasRect = visibleCanvasRect }
         #else
         let fontSize = settings.lyricsFontSize
@@ -271,13 +294,64 @@ struct MelismaLyricsSurface {
 
 #if os(iOS)
 extension MelismaLyricsSurface: UIViewRepresentable {
-    func makeUIView(context: Context) -> LyricsView {
+    func makeUIView(context: Context) -> UIView {
+        if stage != nil { return MelismaStageView(frame: .zero) }
         let view = LyricsView(frame: .zero)
         view.defersSurfaceBlendToHost = true
         return view
     }
-    func updateUIView(_ view: LyricsView, context: Context) { update(view, state: context.coordinator) }
-    static func dismantleUIView(_ view: LyricsView, coordinator: Coordinator) { view.releaseRenderingResources() }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        if let lyrics = view as? LyricsView {
+            update(lyrics, state: context.coordinator)
+            return
+        }
+        guard let host = view as? MelismaStageView, let stage else { return }
+        let lyrics = host.lyricsView
+        host.artwork = stage.artwork
+        host.stageConfiguration = stage.configuration
+        if stage.reactive {
+            if host.audioEnergyProvider == nil {
+                host.audioEnergyProvider = { [weak player] in
+                    guard let bands = player?.currentAudioSpectrum.meter else { return .zero }
+                    return BackdropAudioEnergy(
+                        bass: bands.x, lowMid: (bands.x + bands.y) * 0.5,
+                        midHigh: bands.y, presence: bands.z
+                    )
+                }
+            }
+        } else if host.audioEnergyProvider != nil {
+            host.audioEnergyProvider = nil
+            host.audioEnergy = .zero
+        }
+        host.isUserInteractionEnabled = active
+        guard stage.foreground else {
+            lyrics.automaticDisplayUpdates = false
+            return
+        }
+        if active {
+            update(lyrics, state: context.coordinator)
+        } else {
+            // A stage with no document drives only its backdrop. Leaving
+            // lyrics installed here would draw them behind the cover/queue.
+            if lyrics.document != nil {
+                lyrics.clear()
+                context.coordinator.lines = []
+                context.coordinator.onShareLyric = nil
+                context.coordinator.onInterfaceVisibilityChange = nil
+            }
+            lyrics.automaticDisplayUpdates = true
+        }
+    }
+
+    static func dismantleUIView(_ view: UIView, coordinator: Coordinator) {
+        if let host = view as? MelismaStageView {
+            host.audioEnergyProvider = nil
+            host.releaseRenderingResources()
+        } else {
+            (view as? LyricsView)?.releaseRenderingResources()
+        }
+    }
 }
 #else
 extension MelismaLyricsSurface: NSViewRepresentable {

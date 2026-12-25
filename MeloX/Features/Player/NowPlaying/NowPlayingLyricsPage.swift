@@ -101,6 +101,19 @@ struct NowPlayingLyricsPage: View {
     @ViewBuilder
     private var lyricsStyleContent: some View {
         switch settings.lyricsStyle {
+        case .appleMusic where settings.usesMelismaPresentation && !lyrics.isEmpty:
+            // The full-screen stage draws into the actual panel bounds. Keep
+            // the original page layout, without a second lyric surface.
+            Color.clear
+                .anchorPreference(key: MelismaViewportKey.self, value: .bounds) { anchor in
+                    isActive ? MelismaViewport(
+                        bounds: anchor, padding: presentation == .portrait ? 32 : 20,
+                        bottomInset: isInterfaceHidden ? 0 : appleMusicBottomOverlayHeight
+                    ) : nil
+                }
+                .padding(.horizontal, presentation == .portrait ? -32 : 0)
+                .allowsHitTesting(false)
+                .onAppear { onInitialFocusPrepared?() }
         case .appleMusic where settings.usesMelismaRenderer && !lyrics.isEmpty:
             MelismaLyricsPageContent(
                 song: song,

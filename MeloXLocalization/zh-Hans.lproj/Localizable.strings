@@ -762,6 +762,9 @@
 "ui.common.from_top_percent" = "距顶部 %ld%%";
 "ui.common.character_widths" = "%.1f 个字宽";
 "ui.settings.lyrics.appearance.style" = "歌词样式";
+"ui.settings.player_appearance.melisma" = "MelismaKit 整体呈现";
+"ui.settings.player_appearance.melisma.detail" = "同时切换播放按钮、封面动态背景和歌词合成。关闭后恢复原来的设置。";
+"ui.settings.lyrics.appearance.renderer_only" = "仅用 MelismaKit 渲染歌词";
 "ui.settings.lyrics.appearance.melisma.description" = "MelismaKit 是独立于 MeloX 开发的第三方开源歌词渲染库。";
 "ui.settings.lyrics.appearance.motion_preset" = "呈现方案";
 "ui.settings.lyrics.appearance.section.style" = "样式";
@@ -790,7 +793,7 @@
 "ui.settings.lyrics.appearance.upcoming_text" = "待播放文字";
 "ui.settings.lyrics.appearance.section.apple_music_focus" = "Apple Music 焦点";
 "ui.settings.lyrics.appearance.focus.footer" = "手动浏览时可保留当前播放句为唯一焦点；恢复跟随后重新应用逐句渐暗和模糊。";
-"ui.settings.lyrics.appearance.typography.footer.fixed" = "当前呈现使用固定 36 磅粗体；切换到自定义后可调整正文基准字号与粗细。";
+"ui.settings.lyrics.appearance.typography.footer.fixed" = "当前呈现使用 34 磅特粗体。切换到自定义后可调整正文基准字号与粗细。";
 "ui.settings.lyrics.appearance.typography.footer" = "字号是歌词正文基准，翻译按比例缩放；EVA 会继承字号缩放，文字 PV 保留模板排版与字形风格。";
 "ui.settings.lyrics.appearance.interlude.footer" = "%@ 指示器会作为独立歌词焦点滚入，结束时直接把焦点交给下一句。点的尺寸和时序固定使用 iOS 26.6 参数。";
 "ui.settings.lyrics.content.show_romanization" = "显示发音（罗马音）";
