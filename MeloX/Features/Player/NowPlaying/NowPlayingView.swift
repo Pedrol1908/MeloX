@@ -16,6 +16,7 @@ struct NowPlayingView: View {
     @State private var pageTransition: NowPlayingTransitionCoordinator
     @State private var showsLyricsControls = true
     @State private var isSeeking = false
+    @State private var languageMenuPresented = false
     @State private var appleMusicControlsActivityGeneration = 0
     @State private var highlightedLyricID: LyricLine.ID?
     @State private var showsTextPVLandscapeSuggestion = false
@@ -201,12 +202,14 @@ struct NowPlayingView: View {
                 showsTextPVLandscapeSuggestion = false
             }
         }
+        .onPreferenceChange(LyricsMenuPresentedKey.self) { languageMenuPresented = $0 }
+        .onChange(of: languageMenuPresented) { registerAppleMusicControlsActivity() }
         .onPreferenceChange(PlaybackSeekingKey.self) { isSeeking = $0 }
         .onChange(of: isSeeking) { registerAppleMusicControlsActivity() }
         .task(id: appleMusicControlsActivityGeneration) {
             guard usesAutoHidingAppleMusicInterface,
                   showsLyricsControls,
-                  !isSeeking,
+                  !isSeeking, !languageMenuPresented,
                   !accessibilityVoiceOverEnabled else {
                 return
             }
@@ -222,7 +225,7 @@ struct NowPlayingView: View {
                 return
             }
             guard !Task.isCancelled,
-                  usesAutoHidingAppleMusicInterface, !isSeeking else {
+                  usesAutoHidingAppleMusicInterface, !isSeeking, !languageMenuPresented else {
                 return
             }
 
@@ -897,7 +900,7 @@ struct NowPlayingView: View {
             return
         }
 
-        guard showsLyricsControls, !isSeeking,
+        guard showsLyricsControls, !isSeeking, !languageMenuPresented,
               !accessibilityVoiceOverEnabled else {
             return
         }

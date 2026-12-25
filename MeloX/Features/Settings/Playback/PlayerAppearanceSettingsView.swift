@@ -1,3 +1,5 @@
+import AVFoundation
+import Combine
 import SwiftUI
 
 struct PlayerAppearanceSettingsView: View {
@@ -89,6 +91,8 @@ struct PlayerAppearanceSettingsView: View {
                 Text(backgroundFooter)
             }
 
+            HeadphoneIconSettings()
+
             Section {
                 Toggle(
                     "ui.settings.player_appearance.atmos_badge",
@@ -143,5 +147,57 @@ struct PlayerAppearanceSettingsView: View {
                 .accessibilityLabel(title)
                 .accessibilityValue(valueText)
         }
+    }
+}
+
+private struct HeadphoneIconSettings: View {
+    @Environment(\.scenePhase) private var phase
+    @State private var port: AudioOutputPort?
+    @State private var pro3 = false
+
+    var body: some View {
+        Section {
+            if let port {
+                LabeledContent("ui.settings.output.current") {
+                    Text(verbatim: port.name)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Picker("ui.settings.output.icon", selection: Binding(
+                    get: { pro3 },
+                    set: { value in
+                        port.setPro3Fallback(value)
+                        refresh()
+                    }
+                )) {
+                    Text("ui.settings.output.auto").tag(false)
+                    Text(verbatim: "AirPods Pro 3").tag(true)
+                }
+                .id(port.uid)
+            } else {
+                Text("ui.settings.output.connect")
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("ui.settings.output.headphones")
+        } footer: {
+            if port != nil {
+                Text("ui.settings.output.local")
+            }
+        }
+        .onAppear { refresh() }
+        .onChange(of: phase) { _, new in if new == .active { refresh() } }
+        .onReceive(
+            NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)
+                .merge(with: NotificationCenter.default.publisher(for: AVAudioSession.mediaServicesWereResetNotification))
+                .merge(with: NotificationCenter.default.publisher(for: AudioOutputPort.iconChoiceChanged))
+                .receive(on: RunLoop.main)
+        ) { _ in refresh() }
+    }
+
+    private func refresh() {
+        let current = AudioOutputPort.configurablePort(in: AudioOutputPort.current)
+        port = current
+        pro3 = current?.usesPro3Fallback() == true
     }
 }

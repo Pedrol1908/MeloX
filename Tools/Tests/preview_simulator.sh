@@ -106,6 +106,12 @@ replace("MeloX/Features/Library/LibraryShelf.swift", "                    .paddi
                     .padding(.top, 22)""")
 # Simulate the system route and the value returned by the accessory only.
 # The real model parser, active-route checks, UID cache and UI still run.
+replace("MeloX/Features/Player/NowPlaying/NowPlayingView.swift",
+        "        .onPreferenceChange(LyricsMenuPresentedKey.self)", """
+        .onReceive(NotificationCenter.default.publisher(for: .init("PreviewLyricsControls"))) { note in
+            if let visible = note.object as? Bool { setAppleMusicLyricsControlsVisible(visible) }
+        }
+        .onPreferenceChange(LyricsMenuPresentedKey.self)""")
 replace("MeloX/Features/Player/NowPlaying/AudioOutputPort.swift",
         "AVAudioSession.sharedInstance().currentRoute.outputs.map { AudioOutputPort($0) }",
         "ListeningPreviewProbe.previewOutputs")
@@ -381,7 +387,7 @@ launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/melox
 echo "$launch"
 pid=$(echo "$launch"|awk '{print $2}')
 for i in {1..480}; do
-    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud cloud-manage artwork headphones headphones-renamed headphones-beats headphones-max headphones-generic atmos-player paused atmos-lyrics scrub original lyrics-mixed atmos-settings queue playlist suggestions results dragging playlist-playing playlist-playing-b playlist-paused album-detail melisma-lyrics melisma-player melisma-background-settings melisma-lyrics-settings; do
+    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud cloud-manage artwork headphones headphones-renamed headphones-beats headphones-max headphones-generic atmos-player paused atmos-lyrics scrub original lyrics-mixed atmos-settings queue playlist suggestions results dragging playlist-playing playlist-playing-b playlist-paused album-detail melisma-lyrics melisma-player melisma-background-settings melisma-lyrics-settings headphone-icon-settings headphones-remembered language-pronunciation language-hidden; do
         if [[ ! -e "$docs/$name.done" ]] && grep -qs "^Capture $name$" "$docs/report.txt"; then
             xcrun simctl io "$device" screenshot "build/probe/$name.png"
             if [[ "$name" == library || "$name" == favorites || "$name" == suggestions ]]; then
@@ -467,7 +473,10 @@ screens = ("library", "library-light", "pins", "recent", "favorites-light", "pla
            "atmos-player", "atmos-lyrics", "lyrics-mixed", "atmos-settings", "headphones",
            "dragging", "playlist-playing", "playlist-playing-b", "playlist-paused", "album-detail",
            "melisma-lyrics", "melisma-player", "melisma-background-settings", "melisma-lyrics-settings",
-           "headphones-max", "headphones-generic", "headphones-renamed", "headphones-beats")
+           "headphones-max", "headphones-generic", "headphones-renamed", "headphones-beats",
+           "headphone-icon-settings", "headphones-remembered", "language-pronunciation", "language-hidden")
+assert "Language menu selection, dismissal, hiding and restoration OK" in r
+assert "Headphone icon choice, rename, same name, route change, HDMI and reset OK" in r
 assert "Per-port rename, distinct devices" in r
 assert "Default, customized and reset navigation checked" in r
 assert "Interruption recovery and cancellation OK" in r

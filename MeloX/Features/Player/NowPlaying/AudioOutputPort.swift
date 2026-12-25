@@ -32,6 +32,37 @@ struct AudioOutputPort {
         type == .bluetoothA2DP || type == .bluetoothHFP || type == .bluetoothLE
     }
 
+    static let iconChoiceChanged = Notification.Name("MeowX.outputIconChoiceChanged")
+
+    static func configurablePort(in outputs: [Self]) -> Self? {
+        guard outputs.count == 1, let port = outputs.first,
+              port.isBluetooth, !port.uid.isEmpty, !port.name.isEmpty else { return nil }
+        return port
+    }
+
+    // Keep the fallback separate from hardware detection. Do not copy an
+    // editable device name to preferences or reuse it as a device identifier.
+    private var choiceKey: String? {
+        cacheKey.map { $0 + ".pro3Fallback" }
+    }
+
+    func usesPro3Fallback(defaults: UserDefaults = .standard) -> Bool {
+        guard let choiceKey else { return false }
+        return defaults.bool(forKey: choiceKey)
+    }
+
+    @discardableResult
+    func setPro3Fallback(_ selected: Bool, outputs: [Self] = AudioOutputPort.current,
+                         defaults: UserDefaults = .standard) -> Bool {
+        // A route change can arrive while the system's picker is on screen.
+        guard let current = Self.configurablePort(in: outputs),
+              current.uid == uid, let choiceKey else { return false }
+        if selected { defaults.set(true, forKey: choiceKey) }
+        else { defaults.removeObject(forKey: choiceKey) }
+        NotificationCenter.default.post(name: Self.iconChoiceChanged, object: nil)
+        return true
+    }
+
     // Only store a verified symbol under the digest of the audio port identifier.
     // The original display name, UID and raw device information stay out of preferences.
     private var cacheKey: String? {
@@ -57,6 +88,10 @@ struct AudioOutputPort {
 
     func deviceSymbol(defaults: UserDefaults = .standard) -> String? {
         if type == .carAudio { return "car.fill" }
+        if type == .HDMI || type == .displayPort { return "display" }
+        // An explicit correction also covers an old family-only cache entry.
+        // Returning to Automatic restores hardware detection, including its cache.
+        if usesPro3Fallback(defaults: defaults) { return Self.pro3Symbol }
         if let symbol = cachedSymbol(defaults: defaults) { return symbol }
         // Channel labels and the user-editable port name are hints, not hardware IDs.
         for label in labels + [name] {

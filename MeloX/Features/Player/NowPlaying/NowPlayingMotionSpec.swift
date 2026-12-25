@@ -365,11 +365,7 @@ struct NowPlayingMotionSpec: Equatable, Sendable {
 
         let coreShow: NowPlayingAnimationSpec
         let coreHide: NowPlayingAnimationSpec
-        let utilityShow: NowPlayingAnimationSpec
-        let utilityHide: NowPlayingAnimationSpec
         let controlDuration: TimeInterval
-        let utilityHiddenOffset: CGFloat
-        let utilityHiddenScale: CGFloat
         let progress: LayerMotion
         let transport: LayerMotion
         let volume: LayerMotion
@@ -541,18 +537,7 @@ struct NowPlayingMotionSpec: Equatable, Sendable {
                 .smooth,
                 duration: 0.34
             ),
-            utilityShow: NowPlayingAnimationSpec(
-                .smooth,
-                duration: 0.24
-            ),
-            utilityHide: NowPlayingAnimationSpec(
-                .smooth,
-                duration: 0.24,
-                delay: 0.10
-            ),
             controlDuration: 0.24,
-            utilityHiddenOffset: 64,
-            utilityHiddenScale: 0.82,
             progress: InterfaceMotion.LayerMotion(
                 hiddenOffset: 180,
                 showDelay: 0.025,

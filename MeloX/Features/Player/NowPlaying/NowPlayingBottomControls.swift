@@ -103,36 +103,19 @@ private struct NowPlayingLyricsUtilityControls: View {
 
     var body: some View {
         HStack {
-            if hasTranslations || hasRomanizations {
+            if isVisible && (hasTranslations || hasRomanizations) {
                 NowPlayingLyricsLanguageButton(
                     hasTranslations: hasTranslations,
                     hasRomanizations: hasRomanizations
                 )
-                    .scaleEffect(
-                        isVisible
-                            ? 1
-                            : NowPlayingInterfaceTransition
-                                .utilityHiddenScale
-                    )
+                .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
-
             Spacer()
         }
-        .offset(
-            y: isVisible
-                ? 0
-                : NowPlayingInterfaceTransition
-                    .utilityHiddenOffset
-        )
-        .opacity(isVisible ? 1 : 0)
+        .frame(height: 44)
         .allowsHitTesting(isVisible)
         .accessibilityHidden(!isVisible)
-        .animation(
-            NowPlayingInterfaceTransition.utilityAnimation(
-                isVisible: isVisible,
-                reducesMotion: accessibilityReduceMotion
-            ),
-            value: isVisible
-        )
+        .animation(isVisible && !accessibilityReduceMotion ? .easeOut(duration: 0.16) : nil,
+                   value: isVisible)
     }
 }

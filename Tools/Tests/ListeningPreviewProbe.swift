@@ -108,7 +108,7 @@ struct ListeningPreviewProbe: View {
         precondition(settings.quality == originalQuality && settings.cellularQuality == cellularQuality)
         settings.decorativeAtmosBadge = false
         await capture("scrub")
-        settings.lyricsTranslationEnabled = false
+        await checkLyricsMenu()
         await capture("original")
         checkLyricSurface(translated: false)
         let previous = lyrics.lyrics
@@ -351,6 +351,68 @@ struct ListeningPreviewProbe: View {
         restored.resetPlayerSettings()
         precondition(!AppSettings(defaults: scratch).usesMelismaPresentation)
         log("Melisma presentation pickers, persistence, restoration and reset OK")
+    }
+
+    private func checkLyricsMenu() async {
+        func controls(_ show: Bool) {
+            NotificationCenter.default.post(name: .init("PreviewLyricsControls"), object: show)
+        }
+        controls(true)
+        try? await Task.sleep(for: .milliseconds(300))
+        guard let button = mounted(LyricsMenuButton.self).first, let window = button.window else {
+            preconditionFailure("Missing language menu")
+        }
+        let point = button.convert(CGPoint(x: 22, y: 22), to: window)
+        precondition(button.showsMenuAsPrimaryAction && button.menu != nil && window.hitTest(point, with: nil) === button)
+        precondition(button.model?.translation == true && button.bounds.width >= 44)
+        button.beginPresentation()
+        try? await Task.sleep(for: .milliseconds(160))
+        controls(false)
+        button.selectOption(.translation)
+        try? await Task.sleep(for: .milliseconds(320))
+        precondition(settings.lyricsTranslationEnabled && button.window != nil)
+        button.endPresentation()
+        precondition(!settings.lyricsTranslationEnabled)
+        try? await Task.sleep(for: .milliseconds(200))
+        precondition(button.model?.translation == false)
+        let before = lyrics.lyrics
+        let romanization = settings.lyricsRomanizationEnabled
+        settings.lyricsRomanizationEnabled = false
+        lyrics.setPreviewLines([
+            LyricLine(time: 0, duration: 32, text: "前奏"),
+            LyricLine(time: 32, duration: 12, text: "听见风的声音", romanization: "ting jian feng de sheng yin"),
+            LyricLine(time: 44, duration: 14, text: "走过海边", romanization: "zou guo hai bian")
+        ])
+        try? await Task.sleep(for: .milliseconds(350))
+        guard let roman = mounted(LyricsMenuButton.self).first else { preconditionFailure() }
+        precondition(roman.model?.translation == nil && roman.model?.romanization == false)
+        roman.beginPresentation()
+        roman.selectOption(.romanization)
+        roman.endPresentation()
+        precondition(settings.lyricsRomanizationEnabled)
+        await capture("language-pronunciation")
+        precondition(roman.model?.romanization == true)
+        roman.beginPresentation()
+        roman.selectOption(.romanization)
+        roman.endPresentation()
+        try? await Task.sleep(for: .milliseconds(200))
+        precondition(!settings.lyricsRomanizationEnabled && roman.model?.romanization == false)
+        let start = CACurrentMediaTime()
+        controls(false)
+        for _ in 0..<40 {
+            try? await Task.sleep(for: .milliseconds(15))
+            if mounted(LyricsMenuButton.self).isEmpty { break }
+        }
+        let ms = Int((CACurrentMediaTime() - start) * 1000)
+        precondition(mounted(LyricsMenuButton.self).isEmpty, "Menu anchor remained on hidden lyrics")
+        log("Language menu removed after \(ms) ms")
+        await capture("language-hidden")
+        controls(true)
+        lyrics.setPreviewLines(before)
+        settings.lyricsRomanizationEnabled = romanization
+        try? await Task.sleep(for: .milliseconds(400))
+        precondition(mounted(LyricsMenuButton.self).count == 1)
+        log("Language menu selection, dismissal, hiding and restoration OK")
     }
 
     private func checkPresentation() async {
@@ -622,6 +684,34 @@ struct ListeningPreviewProbe: View {
         changeOutput(.bluetoothA2DP, "我的耳机", uid: "preview-unknown", product: Self.product(0xff))
         await capture("headphones-generic")
         precondition(Self.observedOutput == NowPlayingAudioOutput.Output(name: "我的耳机", symbol: "headphones"))
+        let selected = Self.previewOutputs[0]
+        let different = AudioOutputPort(.bluetoothA2DP, selected.name, uid: "second-headset")
+        let hdmi = AudioOutputPort(.HDMI, "HDMI", uid: selected.uid)
+        precondition(!selected.setPro3Fallback(true, outputs: [hdmi]))
+        precondition(!selected.setPro3Fallback(true, outputs: [different]))
+        precondition(!selected.setPro3Fallback(true, outputs: [selected, different]))
+        precondition(selected.setPro3Fallback(true))
+        try? await Task.sleep(for: .milliseconds(300))
+        precondition(Self.observedOutput?.symbol == pro3 && selected.cachedSymbol() == nil)
+        let savedStyle = settings.playerBackgroundStyle
+        settings.playerBackgroundStyle = .blurredArtwork
+        screen = 13
+        await capture("headphone-icon-settings")
+        settings.playerBackgroundStyle = savedStyle
+        screen = 11
+        changeOutput(.bluetoothA2DP, different.name, uid: different.uid)
+        try? await Task.sleep(for: .milliseconds(650))
+        precondition(Self.observedOutput?.symbol == "headphones")
+        changeOutput(.HDMI, "HDMI", uid: selected.uid)
+        try? await Task.sleep(for: .milliseconds(400))
+        precondition(Self.observedOutput == NowPlayingAudioOutput.Output(name: "HDMI", symbol: "display"))
+        changeOutput(.bluetoothA2DP, "改名后的耳机", uid: selected.uid)
+        await capture("headphones-remembered")
+        precondition(Self.observedOutput == NowPlayingAudioOutput.Output(name: "改名后的耳机", symbol: pro3))
+        precondition(Self.previewOutputs[0].setPro3Fallback(false))
+        try? await Task.sleep(for: .milliseconds(300))
+        precondition(Self.observedOutput?.symbol == "headphones" && !selected.usesPro3Fallback())
+        log("Headphone icon choice, rename, same name, route change, HDMI and reset OK")
         changeOutput(.bluetoothA2DP, "Late", uid: "preview-stale", model: "A3064")
         try? await Task.sleep(for: .milliseconds(20))
         changeOutput(.airPlay, "客厅音箱")

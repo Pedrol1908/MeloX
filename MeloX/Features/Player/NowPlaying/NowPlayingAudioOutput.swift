@@ -64,6 +64,7 @@ struct NowPlayingAudioOutput: View {
         .onReceive(
             NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)
                 .merge(with: NotificationCenter.default.publisher(for: AVAudioSession.mediaServicesWereResetNotification))
+                .merge(with: NotificationCenter.default.publisher(for: AudioOutputPort.iconChoiceChanged))
                 .receive(on: RunLoop.main)
         ) { _ in refresh() }
     }
@@ -75,9 +76,12 @@ struct NowPlayingAudioOutput: View {
             reader.cancel()
             return
         }
-        guard scenePhase == .active else { return }
-        reader.identify(port) { [display = $output] symbol in
-            display.wrappedValue = Output(name: port.name, symbol: symbol)
+        guard scenePhase == .active, !port.usesPro3Fallback() else {
+            reader.cancel()
+            return
+        }
+        reader.identify(port) { [display = $output] _ in
+            display.wrappedValue = Self.presentation(for: AudioOutputPort.current)
         }
     }
 
@@ -91,7 +95,7 @@ struct NowPlayingAudioOutput: View {
             names.append(port.name)
         }
         guard let first else { return nil }
-        let symbol = names.count == 1 ? first.deviceSymbol() : nil
+        let symbol = outputs.count == 1 ? first.deviceSymbol() : nil
         return Output(name: names.joined(separator: " · "), symbol: symbol)
     }
 }

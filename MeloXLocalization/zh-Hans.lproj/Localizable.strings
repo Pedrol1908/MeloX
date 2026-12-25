@@ -762,6 +762,12 @@
 "ui.common.from_top_percent" = "距顶部 %ld%%";
 "ui.common.character_widths" = "%.1f 个字宽";
 "ui.settings.lyrics.appearance.style" = "歌词样式";
+"ui.settings.output.headphones" = "蓝牙耳机";
+"ui.settings.output.current" = "当前设备";
+"ui.settings.output.icon" = "耳机图标";
+"ui.settings.output.auto" = "自动识别";
+"ui.settings.output.connect" = "请先将蓝牙耳机选为当前音频输出。";
+"ui.settings.output.local" = "系统未提供型号时，可为这副耳机指定图标。选择只保存在本机，换一副耳机时会重新识别。";
 "ui.settings.player_appearance.melisma" = "MelismaKit 整体呈现";
 "ui.settings.player_appearance.melisma.detail" = "同时切换播放按钮、封面动态背景和歌词合成。关闭后恢复原来的设置。";
 "ui.settings.lyrics.appearance.renderer_only" = "仅用 MelismaKit 渲染歌词";

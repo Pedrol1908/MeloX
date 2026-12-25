@@ -762,6 +762,12 @@
 "ui.common.from_top_percent" = "%ld%% from Top";
 "ui.common.character_widths" = "%.1f Character Widths";
 "ui.settings.lyrics.appearance.style" = "Lyrics Style";
+"ui.settings.output.headphones" = "Bluetooth Headphones";
+"ui.settings.output.current" = "Current Device";
+"ui.settings.output.icon" = "Headphone Icon";
+"ui.settings.output.auto" = "Automatic";
+"ui.settings.output.connect" = "Select your Bluetooth headphones as the current audio output first.";
+"ui.settings.output.local" = "If the model is unavailable, choose an icon for this device. This choice stays on this iPhone. Other headphones are detected separately.";
 "ui.settings.player_appearance.melisma" = "MelismaKit presentation";
 "ui.settings.player_appearance.melisma.detail" = "Use MelismaKit for playback buttons, animated artwork backgrounds and lyrics compositing. Switch off to restore your previous settings.";
 "ui.settings.lyrics.appearance.renderer_only" = "Use MelismaKit for lyrics only";
