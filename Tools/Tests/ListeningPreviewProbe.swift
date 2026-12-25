@@ -382,7 +382,9 @@ struct ListeningPreviewProbe: View {
             preconditionFailure("Missing language menu")
         }
         let point = button.convert(CGPoint(x: 22, y: 22), to: window)
-        precondition(button.showsMenuAsPrimaryAction && button.menu != nil && window.hitTest(point, with: nil) === button)
+        let hit = window.hitTest(point, with: nil)
+        log("Language menu hit: \(String(describing: hit.map { type(of: $0) }))")
+        precondition(button.showsMenuAsPrimaryAction && button.menu != nil && hit === button)
         precondition(button.model?.translation == true && button.bounds.width >= 44)
         checkActions(button)
         button.beginPresentation()
@@ -392,6 +394,7 @@ struct ListeningPreviewProbe: View {
         try? await Task.sleep(for: .milliseconds(320))
         precondition(settings.lyricsTranslationEnabled && button.window != nil)
         button.endPresentation()
+        log("Language menu closed after deferring selection")
         precondition(!settings.lyricsTranslationEnabled)
         try? await Task.sleep(for: .milliseconds(200))
         precondition(button.model?.translation == false)
@@ -406,6 +409,7 @@ struct ListeningPreviewProbe: View {
         ])
         try? await Task.sleep(for: .milliseconds(350))
         guard let roman = mounted(LyricsMenuButton.self).first else { preconditionFailure() }
+        log("Pronunciation only: \(String(describing: roman.model))")
         precondition(roman.model?.translation == nil && roman.model?.romanization == false)
         checkActions(roman)
         roman.beginPresentation()
@@ -428,8 +432,8 @@ struct ListeningPreviewProbe: View {
             if mounted(LyricsMenuButton.self).isEmpty { break }
         }
         let ms = Int((CACurrentMediaTime() - start) * 1000)
+        log("Language menu hide elapsed \(ms) ms, remaining \(mounted(LyricsMenuButton.self).count)")
         precondition(mounted(LyricsMenuButton.self).isEmpty, "Menu anchor remained on hidden lyrics")
-        log("Language menu removed after \(ms) ms")
         await capture("language-hidden")
         controls(true)
         lyrics.setPreviewLines(before)
@@ -716,6 +720,8 @@ struct ListeningPreviewProbe: View {
         precondition(!selected.setPro3Fallback(true, outputs: [different]))
         precondition(!selected.setPro3Fallback(true, outputs: [selected, different]))
         precondition(selected.setPro3Fallback(true))
+        precondition(resolve([selected, different])?.symbol == "headphones")
+        precondition(AudioOutputPort.configurablePort(in: [selected, different]) == nil)
         try? await Task.sleep(for: .milliseconds(300))
         precondition(Self.observedOutput?.symbol == pro3 && selected.cachedSymbol() == nil)
         let savedStyle = settings.playerBackgroundStyle

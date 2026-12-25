@@ -95,7 +95,16 @@ struct NowPlayingAudioOutput: View {
             names.append(port.name)
         }
         guard let first else { return nil }
-        let symbol = outputs.count == 1 ? first.deviceSymbol() : nil
+        let symbol: String?
+        if outputs.count == 1 {
+            symbol = first.deviceSymbol()
+        } else if names.count == 1, outputs.allSatisfy(\.isBluetooth) {
+            // A headset can expose multiple profiles. Matching display names
+            // alone never justify borrowing one port's saved model.
+            symbol = "headphones"
+        } else {
+            symbol = nil
+        }
         return Output(name: names.joined(separator: " · "), symbol: symbol)
     }
 }
