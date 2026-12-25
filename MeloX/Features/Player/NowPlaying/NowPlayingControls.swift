@@ -529,7 +529,6 @@ struct AudioRoutePicker: UIViewRepresentable {
 
 final class AlignedSystemVolumeView: MPVolumeView {
     private static let trackHeight: CGFloat = 7
-    private let trackMask = CAShapeLayer()
 
     func configureTrack() {
         backgroundColor = .clear
@@ -541,18 +540,27 @@ final class AlignedSystemVolumeView: MPVolumeView {
         // or nil can restore the default white capsule when tracking starts.
         let thumb = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 32))
             .image { _ in }.withRenderingMode(.alwaysOriginal)
-        let size = CGSize(width: 1, height: Self.trackHeight)
+        // Style the slider images only. Fixed-volume outputs show a system
+        // message in the same view which must retain the full height.
+        let size = CGSize(width: 9, height: Self.trackHeight)
         let track = UIGraphicsImageRenderer(size: size)
-        func segment(_ alpha: CGFloat) -> UIImage {
-            track.image { context in
+        func segment(_ alpha: CGFloat, corners: UIRectCorner) -> UIImage {
+            let radius = size.height / 2
+            return track.image { _ in
                 UIColor.white.withAlphaComponent(alpha).setFill()
-                context.fill(CGRect(origin: .zero, size: size))
+                UIBezierPath(roundedRect: CGRect(origin: .zero, size: size),
+                             byRoundingCorners: corners,
+                             cornerRadii: CGSize(width: radius, height: radius)).fill()
             }
-            .resizableImage(withCapInsets: .zero, resizingMode: .stretch)
+            .resizableImage(withCapInsets: UIEdgeInsets(top: 0, left: 4, bottom: 0, right: 4),
+                            resizingMode: .stretch)
             .withRenderingMode(.alwaysOriginal)
         }
-        let filled = segment(0.62)
-        let remaining = segment(0.24)
+        let rtl = effectiveUserInterfaceLayoutDirection == .rightToLeft
+        let left: UIRectCorner = [.topLeft, .bottomLeft]
+        let right: UIRectCorner = [.topRight, .bottomRight]
+        let filled = segment(0.62, corners: rtl ? right : left)
+        let remaining = segment(0.24, corners: rtl ? left : right)
         let states: [UIControl.State] = [.normal, .highlighted, .selected, .disabled,
                                          .focused, [.selected, .highlighted]]
         for state in states {
@@ -560,21 +568,6 @@ final class AlignedSystemVolumeView: MPVolumeView {
             setMinimumVolumeSliderImage(filled, for: state)
             setMaximumVolumeSliderImage(remaining, for: state)
         }
-        layer.mask = trackMask
-        setNeedsLayout()
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        // Limit the rendered track only. MPVolumeView keeps the full touch
-        // surface, hardware button updates, accessibility and system routing.
-        let height = Self.trackHeight
-        let rect = CGRect(x: 0, y: (bounds.height - height) / 2, width: bounds.width, height: height)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        trackMask.frame = bounds
-        trackMask.path = UIBezierPath(roundedRect: rect, cornerRadius: height / 2).cgPath
-        CATransaction.commit()
     }
 
     override func volumeSliderRect(forBounds bounds: CGRect) -> CGRect {

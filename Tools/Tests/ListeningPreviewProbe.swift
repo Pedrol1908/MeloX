@@ -361,18 +361,18 @@ struct ListeningPreviewProbe: View {
         defer { settings.playerVolumeControlMode = mode }
         settings.playerVolumeControlMode = .system
         await capture("system-volume")
-        guard let view = mounted(AlignedSystemVolumeView.self).first,
-              let mask = view.layer.mask as? CAShapeLayer,
-              let rect = mask.path?.boundingBoxOfPath else {
+        guard let view = mounted(AlignedSystemVolumeView.self).first else {
             preconditionFailure("Missing system volume track")
         }
-        log("System volume bounds \(view.bounds), mask \(rect)")
+        log("System volume bounds \(view.bounds), unmasked \(view.layer.mask == nil)")
         precondition(view.bounds.height >= 32 && view.bounds.width > 160)
         precondition(view.volumeSliderRect(forBounds: view.bounds) == view.bounds)
-        precondition(rect.height == 7 && abs(rect.midY - view.bounds.midY) < 0.01)
+        precondition(view.layer.mask == nil, "Fixed-volume message must not be clipped")
         let states: [UIControl.State] = [.normal, .highlighted, .selected, .disabled, .focused,
                                          [.selected, .highlighted]]
         for state in states {
+            precondition(view.minimumVolumeSliderImage(for: state)?.size.height == 7)
+            precondition(view.maximumVolumeSliderImage(for: state)?.size.height == 7)
             guard let image = view.volumeThumbImage(for: state)?.cgImage else {
                 preconditionFailure("Missing thumb override for \(state.rawValue)")
             }

@@ -11,7 +11,7 @@ APP_NAME="MeloX"
 DERIVED_DATA="$BUILD/DerivedData-iOS"
 STAGING="$BUILD/IPA"
 if [[ "$BUILD_VARIANT" == "dev2" ]]; then
-  DEV2_VERSION="2.3.7"
+  DEV2_VERSION="2.3.8"
   IPA_PATH="$BUILD/MeowX-$DEV2_VERSION-with-Watch-unsigned.ipa"
   NO_WATCH_IPA_PATH="$BUILD/MeowX-$DEV2_VERSION-iPhone-unsigned.ipa"
 else
