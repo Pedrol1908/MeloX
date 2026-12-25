@@ -234,19 +234,24 @@ struct ListeningPreviewProbe: View {
         screen = 15
         await capture("album-detail")
         precondition(reached, "The decoder failed to reach the requested time")
+        await checkMP3Seeking()
     }
 
     private func checkAudioSeeking() async {
         let wav = Self.collectionPlaylist.tracks[0]
+        await player.play(wav, in: [wav])
+        let reached = await checkSeekDestination(target: 45)
+        await checkMP3Seeking()
+        precondition(reached, "WAV seek regression")
+    }
+
+    private func checkMP3Seeking() async {
         let mp3 = Song(id: 84, name: "MP3 fixture", artists: [], durationMS: 6000)
-        var passed = true
-        for song in [wav, mp3] {
-            await player.play(song, in: [song])
-            let target = song.id == 83 ? 45.0 : 3.0
-            let result = await checkSeekDestination(target: target)
-            if !result { passed = false }
-        }
-        precondition(passed, "Seek regression")
+        settings.usesMelismaPresentation = true
+        await player.play(mp3, in: [mp3])
+        let reached = await checkSeekDestination(target: 3)
+        settings.usesMelismaPresentation = false
+        precondition(reached, "MP3 seek regression")
     }
 
     private func checkSeekDestination(target: Double) async -> Bool {
@@ -254,6 +259,7 @@ struct ListeningPreviewProbe: View {
         try? await Task.sleep(for: .seconds(1.2))
         Self.marks.removeAll()
         let start = Date()
+        let originalSong = player.currentSong?.id
         log("Before seek \(player.currentSong?.id ?? -1) position \(player.previewDecoderTime), duration \(player.duration)")
         await checkSeekControl(captureDrag: false)
         var positions = [Double]()
@@ -261,11 +267,14 @@ struct ListeningPreviewProbe: View {
             try? await Task.sleep(for: .milliseconds(100))
             let position = player.previewDecoderTime
             positions.append(position)
-            if position >= target - 0.1 && position < target + 1.5 { break }
+            if position >= target + 0.25 && player.isPlaying { break }
         }
-        log("Seek events " + Self.marks.map { "\($0.0) at \(Int($0.1.timeIntervalSince(start) * 1000))ms" }.joined(separator: ", "))
+        log("Seek events " + Self.marks.prefix(12).map { "\($0.0) at \(Int($0.1.timeIntervalSince(start) * 1000))ms" }.joined(separator: ", "))
         log("Audio deck after seek \(player.previewDecoderTime), target \(target), song \(player.currentSong?.id ?? -1), clock \(player.progress), samples \(positions)")
-        return positions.last.map { $0 >= target - 0.1 && $0 < target + 1.5 } ?? false
+        guard player.currentSong?.id == originalSong, player.isPlaying, player.playbackIssue == nil,
+              !Self.marks.contains(where: { $0.0.hasPrefix("deck error") || $0.0 == "load" }),
+              let end = positions.last, end >= target + 0.25, end < target + 2.0 else { return false }
+        return Self.marks.contains(where: { $0.0.hasPrefix("deck ready") })
     }
 
     static var meterFrames: [[Float]] = []

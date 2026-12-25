@@ -249,10 +249,6 @@ replace(deck, "        self.error = error", r"""
 replace(deck, "            let completedSeek = isSeeking", r"""
             ListeningPreviewProbe.marks.append(("deck ready \(player.progress) duration \(player.duration)", Date()))
             let completedSeek = isSeeking""")
-processor = "vendor/AudioStreaming/Sources/AudioStreaming/Streaming/AudioPlayer/Processors/AudioFileStreamProcessor.swift"
-replace(processor, "        entry.seek(at: Int(byteOffset))", r"""
-        NSLog("Seek decoder target %f byte %lld discard %ld", target, byteOffset, seekFramesToDiscard)
-        entry.seek(at: Int(byteOffset))""")
 # Exercise the actual audio deck and interruption callbacks with a local file.
 replace(session, "        // Consume at most once. A retry must get a fresh address, and we", """
         if song.id == 84 {
@@ -478,7 +474,8 @@ assert "Interruption recovery and cancellation OK" in r
 assert "Hardware model and product ID checks OK" in r
 assert "Up Next preserved playback order and reordered mixed sources" in r
 assert "Playing row spectrum" in r
-assert r.count("Seek control OK") == 2 and "Audio deck after seek" in r
+assert r.count("Seek control OK") == 3 and r.count("Audio deck after seek") == 2
+assert "deck error" not in r and "target 45.0" in r and "target 3.0" in r
 assert "Melisma presentation pickers, persistence, restoration and reset OK" in r
 assert "Melisma controls, backdrop and stage OK" in r
 assert "Melisma timing OK" in r

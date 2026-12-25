@@ -101,9 +101,12 @@ final class AudioFileStreamProcessor {
         var byteOffset: Int64 = 0
         var decodedStart: Double = 0
 
-        // Warm the decoder before the target packet (MP3 uses a bit reservoir).
+        // Interleaved PCM frames are independently decodable. Compressed
+        // streams still need preroll (e.g. the MP3 bit reservoir).
+        let isPCM = entry.audioStreamFormat.mFormatID == kAudioFormatLinearPCM
         if target > 0, entry.packetDuration > 0 {
-            let packet = max(Int64(floor((target + priming) / entry.packetDuration)) - 10, 0)
+            let preroll: Int64 = isPCM ? 0 : 10
+            let packet = max(Int64(floor((target + priming) / entry.packetDuration)) - preroll, 0)
             var flags = AudioFileStreamSeekFlags()
             var offset: Int64 = 0
             if AudioFileStreamSeek(stream, packet, &offset, &flags) == noErr,
@@ -121,7 +124,10 @@ final class AudioFileStreamProcessor {
             _ = openFileStream(with: entry.audioFileHint)
         }
         if let converter = audioConverter { AudioConverterReset(converter) }
-        discontinuous = byteOffset > 0
+        // A frame-aligned PCM seek has no partial packet to resynchronize.
+        // The WAV parser rejects the discontinuity flag with
+        // kAudioFileStreamError_DiscontinuityCantRecover.
+        discontinuous = byteOffset > 0 && !isPCM
         let targetFrame = Int((target * outputAudioFormat.mSampleRate).rounded())
             + Int((priming * outputAudioFormat.mSampleRate).rounded())
         let startFrame = Int((decodedStart * outputAudioFormat.mSampleRate).rounded())

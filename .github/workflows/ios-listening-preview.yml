@@ -93,6 +93,8 @@ jobs:
         run: |
           swiftc -parse-as-library MeloXShared/Playback/PlaybackScrub.swift Tests/Playback/TabletMiniPlayerScrubChecks.swift -o "$RUNNER_TEMP/scrub"
           "$RUNNER_TEMP/scrub"
+      - name: Check decoded samples after forward and backward seeks
+        run: swift test --package-path vendor/AudioStreaming --filter AudioSeekTests
       - name: Check loud music, silence and spectrum subscriptions
         run: python3 Tools/Tests/test_dynamic_background_performance.py DynamicBackgroundPerformanceTests.test_ios_dynamic_background_optimizations
       - name: Check queue, shuffle and offline replay

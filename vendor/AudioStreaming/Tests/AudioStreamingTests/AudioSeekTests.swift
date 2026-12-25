@@ -17,6 +17,49 @@ final class AudioSeekTests: XCTestCase {
         XCTAssertEqual(decoder.entry.framesPlayed, 0)
     }
 
+    func testLinearPCMSeeksMatchTheActualWaveform() throws {
+        // Every offset has a different signal. Checking the reported time
+        // alone would miss a decoder that restarted at the beginning.
+        let rate = 44_100
+        let size = rate * 6 * 4
+        var data = Data()
+        func append<T: FixedWidthInteger>(_ value: T) {
+            withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
+        }
+        data.append(contentsOf: "RIFF".utf8)
+        append(UInt32(36 + size))
+        data.append(contentsOf: "WAVEfmt ".utf8)
+        append(UInt32(16))
+        append(UInt16(1))
+        append(UInt16(2))
+        append(UInt32(rate))
+        append(UInt32(rate * 4))
+        append(UInt16(4))
+        append(UInt16(16))
+        data.append(contentsOf: "data".utf8)
+        append(UInt32(size))
+        for frame in 0..<(rate * 6) {
+            let value = Int16(15_000 * sin(Double(frame) * 0.07137))
+            append(value)
+            append(-value)
+        }
+        let decoder = try Decoder(data: data, hint: kAudioFileWAVEType)
+        try decoder.feed(data.prefix(8192))
+        for target in [3.0, 1.25, 4.5, 0.0, 2.0] {
+            decoder.entry.seekRequest.time = target
+            decoder.processor.processSeek()
+            try decoder.feed(data.dropFirst(decoder.source.position))
+            let samples = decoder.samples
+            XCTAssertGreaterThan(samples.count, 2048)
+            guard samples.count > 2048 else { return }
+            let start = Int((target * Double(rate)).rounded())
+            for index in stride(from: 0, to: 1024, by: 31) {
+                let expected = Float(Int16(15_000 * sin(Double(start + index) * 0.07137))) / 32768
+                XCTAssertEqual(samples[2 * index], expected, accuracy: 0.0001)
+            }
+        }
+    }
+
     func testSeekMatchesDecodedAudioForCBRAndVBRAndLossless() throws {
         for (name, ext, hint) in [
             ("cbr", "mp3", kAudioFileMP3Type),
