@@ -70,6 +70,7 @@ struct AppleMusicLyricsView: View {
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(PlayerStore.self) private var player
+    @Environment(PlaybackScrub.self) private var playbackScrub: PlaybackScrub?
     @Environment(AppSettings.self) private var settings
 
     let lyrics: [LyricLine]
@@ -955,6 +956,15 @@ struct AppleMusicLyricsView: View {
         visibleViewportHeight: CGFloat
     ) async {
         guard isActive else { return }
+        if playbackScrub?.isEditing == true {
+            // During a scrub, align the target directly instead of queuing one
+            // normal playback cascade for every line crossed by the finger.
+            seekFeedback = nil
+            followRequest = nil
+            retainedInterlude = nil
+            synchronizeFocusWithPlayback()
+            return
+        }
         let preparesInitialFocus = isPreparingInitialFocus
         await cascadeMoveFocus(
             to: requestedFocusLyricID,
@@ -1843,6 +1853,7 @@ struct AppleMusicLyricsView: View {
             interludeID: focusedInterlude?.id,
             isActive: isActive,
             isBrowsingLyrics: isBrowsingLyrics,
+            isScrubbing: playbackScrub?.isEditing == true,
             playbackFocusRequestGeneration: playbackFocusRequestGeneration
         )
     }
@@ -3717,6 +3728,7 @@ private struct LyricFocusMovementTrigger: Hashable {
     let interludeID: LyricInterlude.ID?
     let isActive: Bool
     let isBrowsingLyrics: Bool
+    let isScrubbing: Bool
     let playbackFocusRequestGeneration: Int
 }
 

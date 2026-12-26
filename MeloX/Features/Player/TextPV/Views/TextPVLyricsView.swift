@@ -4,6 +4,7 @@ struct TextPVLyricsView: View {
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
     @Environment(\.effectiveLyricsRefreshRate) private var effectiveLyricsRefreshRate
     @Environment(PlayerStore.self) private var player
+    @Environment(PlaybackScrub.self) private var playbackScrub: PlaybackScrub?
     @Environment(AppSettings.self) private var settings
 
     let lyrics: [LyricLine]
@@ -43,7 +44,7 @@ struct TextPVLyricsView: View {
             ) { timeline in
                 stageFrame(
                     snapshot: snapshot,
-                    playbackTime: player.estimatedProgress(at: timeline.date)
+                    playbackTime: (playbackScrub?.previewPosition(for: player) ?? player.estimatedProgress(at: timeline.date))
                         + settings.effectiveLyricsAdvanceTime(
                             for: lyrics
                         )

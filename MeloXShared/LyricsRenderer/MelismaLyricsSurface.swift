@@ -22,6 +22,8 @@ struct MelismaLyricsSurface {
     var onShareLyric: ((LyricLine) -> Void)? = nil
 
     #if os(iOS)
+    @Environment(PlaybackScrub.self) private var playbackScrub: PlaybackScrub?
+
     struct Stage {
         let configuration: MelismaStageConfiguration
         let artwork: CGImage?
@@ -43,6 +45,7 @@ struct MelismaLyricsSurface {
         #else
         var countdownEnabled = true
         #endif
+        var lastPreviewTime: TimeInterval?
         var seekRevision: Int?
         var lyricTapRevision: Int?
         var advance: Double = 0
@@ -118,6 +121,11 @@ struct MelismaLyricsSurface {
         if active != view.automaticDisplayUpdates { view.automaticDisplayUpdates = active }
         guard active else { return }
 
+        #if os(iOS)
+        let preview = playbackScrub?.previewPosition(for: player)
+        #else
+        let preview: TimeInterval? = nil
+        #endif
         let color = foreground.resolve(in: environment)
         func ink(_ alpha: Double) -> LyricsColor {
             LyricsColor(Double(color.red), Double(color.green), Double(color.blue), alpha: alpha * Double(color.opacity))
@@ -199,7 +207,7 @@ struct MelismaLyricsSurface {
         config.effects.isEmphasisEnabled = !reduceMotion
         config.effects.blurRadius = profile?.nonFocusedBlurRadius ?? settings.lyricsBlurIntensity
         config.effects.maxBlurRadius = profile?.maximumNonFocusedBlurRadius ?? (2 * settings.lyricsBlurIntensity)
-        config.effects.isBlurEnabled = allowsBlur && !reduceMotion && config.effects.blurRadius > 0
+        config.effects.isBlurEnabled = preview == nil && allowsBlur && !reduceMotion && config.effects.blurRadius > 0
         config.effects.isGlowEnabled = settings.lyricsGlowEnabled && !reduceMotion
 
         var palette = LyricsPalette.dark
@@ -214,7 +222,7 @@ struct MelismaLyricsSurface {
         config.appearance.palette = palette
         if view.configuration != config { view.configuration = config }
         // The renderer interpolates between the player's published clock samples.
-        _ = player.progress
+        if preview == nil { _ = player.progress }
         let changed = !state.hasSameLines(as: lines)
         if changed { state.hasWordTiming = lines.contains(where: \.isSyllableSynced) }
         let advance = settings.effectiveLyricsAdvanceTime(hasSyllableSyncedLyrics: state.hasWordTiming)
@@ -285,11 +293,16 @@ struct MelismaLyricsSurface {
                 }
             } : nil
         }
-        let time = max(0, player.estimatedProgress() + advance)
+        // Freeze only the lyric clock under the finger. The audio engine keeps
+        // its existing intent until PlaybackScrub commits a single seek.
+        let time = max(0, (preview ?? player.estimatedProgress()) + advance)
+        let leavingPreview = state.lastPreviewTime != nil && preview == nil
         // Keep the lyric surface in playing presentation during the brief
         // `.loading` seek buffer after tapping a lyric so rows do not briefly
         // unscale/expand and snap back.
-        let playing = player.isPlaying || (player.isLoading && state.lyricTapRevision == player.seekRevision)
+        let playing = preview == nil && (
+            player.isPlaying || (player.isLoading && state.lyricTapRevision == player.seekRevision)
+        )
         let duration = player.duration.isFinite && player.duration > 0
             ? player.duration : Double(player.currentSong?.durationMS ?? 0) / 1000
         #if os(iOS)
@@ -324,13 +337,24 @@ struct MelismaLyricsSurface {
                 state.duration = duration
                 view.setMediaDuration(duration > 0 ? duration : nil)
             }
-            let seek = becameVisible || state.seekRevision != player.seekRevision
-            let lyricTap = !becameVisible && seek && state.lyricTapRevision == player.seekRevision
-            _ = view.synchronize(time: time, playing: playing, seek: seek, motion: lyricTap && !reduceMotion ? .cascade : .immediate)
-            if seek && !playing && !view.bounds.isEmpty {
-                view.render(at: CACurrentMediaTime())
+            if preview != nil {
+                if becameVisible || state.lastPreviewTime != time {
+                    _ = view.synchronize(time: time, playing: false, seek: true,
+                                         motion: reduceMotion ? .immediate : .preview)
+                }
+            } else {
+                // Cancellation does not increment seekRevision. Re-anchor even
+                // when the finger moved only a fraction of a second.
+                let seek = leavingPreview || becameVisible || state.seekRevision != player.seekRevision
+                let lyricTap = !leavingPreview && !becameVisible && seek && state.lyricTapRevision == player.seekRevision
+                _ = view.synchronize(time: time, playing: playing, seek: seek,
+                                     motion: lyricTap && !reduceMotion ? .cascade : .immediate)
+                if seek && !playing && !view.bounds.isEmpty {
+                    view.render(at: CACurrentMediaTime())
+                }
             }
         }
+        state.lastPreviewTime = preview == nil ? nil : time
         state.seekRevision = player.seekRevision
     }
 }

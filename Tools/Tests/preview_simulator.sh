@@ -505,6 +505,7 @@ assert "Interruption recovery and cancellation OK" in r
 assert "Hardware model and product ID checks OK" in r
 assert "Up Next preserved playback order and reordered mixed sources" in r
 assert "Playing row spectrum" in r
+assert "Lyric drag OK: standalone" in r and "Lyric drag OK: stage" in r
 assert r.count("Seek control OK") == 3 and r.count("Audio deck after seek") == 2
 assert "deck error" not in r and "target 45.0" in r and "target 3.0" in r
 assert "Melisma presentation pickers, persistence, restoration and reset OK" in r

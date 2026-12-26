@@ -17,6 +17,7 @@ enum AppleMusicLyricsPlaybackFocus: Hashable {
 
 struct AppleMusicLyricsFocusCoordinator: View {
     @Environment(PlayerStore.self) private var player
+    @Environment(PlaybackScrub.self) private var playbackScrub: PlaybackScrub?
     @Environment(AppSettings.self) private var settings
 
     let lyrics: [LyricLine]
@@ -42,11 +43,13 @@ struct AppleMusicLyricsFocusCoordinator: View {
         _activePlaybackLyricIDs = activePlaybackLyricIDs
     }
 
+    private var previewTime: TimeInterval? { playbackScrub?.previewPosition(for: player) }
+
     var body: some View {
         Color.clear
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
-            .onChange(of: player.progress, initial: true) {
+            .onChange(of: previewTime ?? player.progress, initial: true) {
                 guard isActive else { return }
                 synchronizeImmediately()
             }
@@ -64,7 +67,7 @@ struct AppleMusicLyricsFocusCoordinator: View {
         AppleMusicLyricsFocusSynchronizationTrigger(
             songID: player.currentSong?.id,
             seekRevision: player.seekRevision,
-            isPlaying: player.isPlaying,
+            isPlaying: player.isPlaying && previewTime == nil,
             isActive: isActive,
             interludeMode: settings.lyricsInterlude.mode,
             minimumInferredGapDuration:
@@ -81,7 +84,7 @@ struct AppleMusicLyricsFocusCoordinator: View {
 
     private func synchronizeImmediately() {
         let position = playbackPosition(
-            at: player.estimatedProgress()
+            at: (previewTime ?? player.estimatedProgress())
                 + advanceTime
         )
         updatePlaybackState(to: position)
@@ -89,7 +92,7 @@ struct AppleMusicLyricsFocusCoordinator: View {
 
     private func synchronizeAtTransitions() async {
         guard isActive else { return }
-        while !Task.isCancelled {
+        while !Task.isCancelled, previewTime == nil {
             let adjustedProgress = player.estimatedProgress()
                 + advanceTime
             let position = playbackPosition(at: adjustedProgress)
@@ -178,6 +181,7 @@ struct AppleMusicLyricInterludeView: View {
     @Environment(\.effectiveLyricsRefreshRate)
     private var effectiveLyricsRefreshRate
     @Environment(PlayerStore.self) private var player
+    @Environment(PlaybackScrub.self) private var playbackScrub: PlaybackScrub?
 
     let interlude: LyricInterlude
     let isVisible: Bool
@@ -210,7 +214,7 @@ struct AppleMusicLyricInterludeView: View {
             } else if accessibilityReduceMotion {
                 dots(
                     presentation: presentation(
-                        at: player.estimatedProgress()
+                        at: (playbackScrub?.previewPosition(for: player) ?? player.estimatedProgress())
                             + advanceTime
                     )
                 )
@@ -224,9 +228,8 @@ struct AppleMusicLyricInterludeView: View {
                 ) { timeline in
                     dots(
                         presentation: presentation(
-                            at: player.estimatedProgress(
-                                at: timeline.date
-                            ) + advanceTime
+                            at: (playbackScrub?.previewPosition(for: player)
+                                ?? player.estimatedProgress(at: timeline.date)) + advanceTime
                         )
                     )
                 }

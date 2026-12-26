@@ -98,7 +98,9 @@ private final class PlayerTrackGesture: UIGestureRecognizer {
 }
 
 struct NowPlayingProgressControl: View {
-    @State private var scrub = PlaybackScrub()
+    @Environment(PlaybackScrub.self) private var sharedScrub: PlaybackScrub?
+    @State private var localScrub = PlaybackScrub()
+    private var scrub: PlaybackScrub { sharedScrub ?? localScrub }
     @Environment(PlayerStore.self) private var player
 
     let song: Song
@@ -712,7 +714,10 @@ final class AlignedSystemVolumeView: UIView {
     @objc private func trackTouched(_ gesture: UIGestureRecognizer) {
         switch gesture.state {
         case .began: adjusting?.wrappedValue = true
-        case .ended, .cancelled, .failed: adjusting?.wrappedValue = false
+        case .ended, .cancelled, .failed:
+            adjusting?.wrappedValue = false
+            // Let UISlider finish tracking before reconciling system limits or rounding.
+            Task { @MainActor [weak self] in self?.syncVolume() }
         default: break
         }
     }

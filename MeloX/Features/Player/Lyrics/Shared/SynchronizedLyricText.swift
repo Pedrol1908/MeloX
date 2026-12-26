@@ -59,6 +59,7 @@ struct SynchronizedLyricText: View {
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.effectiveLyricsRefreshRate) private var effectiveLyricsRefreshRate
     @Environment(PlayerStore.self) private var player
+    @Environment(PlaybackScrub.self) private var playbackScrub: PlaybackScrub?
     @Environment(AppSettings.self) private var settings
 
     let line: LyricLine
@@ -380,7 +381,7 @@ struct SynchronizedLyricText: View {
             )
         ) { timeline in
             rubyText(
-                at: player.estimatedProgress(at: timeline.date)
+                at: (playbackScrub?.previewPosition(for: player) ?? player.estimatedProgress(at: timeline.date))
                     + settings.wordByWordLyricsAdvanceTime
                     + (motionProfile?.animationHeadstart ?? 0),
                 appliesTimingEffects: supportsTimedLyrics,
@@ -477,7 +478,7 @@ struct SynchronizedLyricText: View {
                     || !player.isPlaying || !isAnimationActive
             )
         ) { timeline in
-            let playbackTime = player.estimatedProgress(at: timeline.date)
+            let playbackTime = (playbackScrub?.previewPosition(for: player) ?? player.estimatedProgress(at: timeline.date))
                 + settings.wordByWordLyricsAdvanceTime
                 + (motionProfile?.animationHeadstart ?? 0)
 

@@ -356,9 +356,12 @@ struct ListeningPreviewProbe: View {
         control.move(to: width / 2)
         precondition(scrub.preview == control.maximum / 2 && player.seekRevision == revision)
         if captureDrag {
-            await capture("dragging")
             control.cancelTracking(with: nil)
             precondition(player.seekRevision == revision && !scrub.isEditing)
+            guard let view = mounted(MelismaKit.LyricsView.self).first(where: {
+                $0.automaticDisplayUpdates && !$0.isComposingIntoExternalSurface && $0.window != nil
+            }) else { preconditionFailure("Missing standalone lyrics during seek") }
+            await checkLyricDrag(view, track: control, captureDrag: true)
         } else {
             log("Preview at release \(scrub.preview ?? -1), maximum \(control.maximum)")
             control.finish(at: width / 2)
@@ -367,6 +370,62 @@ struct ListeningPreviewProbe: View {
             precondition(player.seekRevision == revision + 1 && !scrub.isEditing)
         }
         log("Seek control OK: hit test, bounds, preview, cancel \(captureDrag)")
+    }
+
+    private func checkLyricDrag(_ view: MelismaKit.LyricsView, track: PlaybackSeekControl, captureDrag: Bool = false) async {
+        guard let scrub = track.scrub else { preconditionFailure("Missing lyric scrub binding") }
+        let mode = view.isComposingIntoExternalSurface ? "stage" : "standalone"
+        let playing = player.isPlaying
+        player.setPreviewPlaying(false)
+        defer { player.setPreviewPlaying(playing) }
+        let original = player.progress
+        let revision = player.seekRevision
+        let advance = settings.effectiveLyricsAdvanceTime(for: lyrics.lyrics)
+        precondition(abs(original - 36) < 0.01 && track.maximum > 59 && track.bounds.width > 0)
+
+        // Read the live renderer without synchronizing it here. A missed SwiftUI update
+        // must fail even if the progress label itself already shows the correct time.
+        func expectFrame(_ step: String, seconds: Double, row: Int, tolerance: Double = 0.25) async {
+            let target = seconds + advance
+            var observed = "no frame"
+            for _ in 0..<60 {
+                if let frame = view.lastFrame {
+                    let timeline = frame.timeline
+                    let active = frame.groups.contains { $0.index == row && $0.active }
+                    observed = "time \(timeline.time), focus \(timeline.focus), highlighted \(timeline.highlighted), active \(active)"
+                    if view.window != nil && view.automaticDisplayUpdates &&
+                        abs(timeline.time - target) < tolerance && timeline.focus == row &&
+                        timeline.highlighted.contains(row) && active {
+                        log("Lyric drag \(mode) \(step): \(observed), playback \(player.progress), revision \(player.seekRevision)")
+                        precondition(player.progress == original && player.seekRevision == revision && !player.isPlaying,
+                                     "Lyric preview changed the paused playback position")
+                        return
+                    }
+                }
+                try? await Task.sleep(for: .milliseconds(25))
+            }
+            log("Lyric drag \(mode) \(step) failed: expected \(target), row \(row), got \(observed), playback \(player.progress), revision \(player.seekRevision)")
+            preconditionFailure("Mounted lyrics did not follow the seek control")
+        }
+
+        // The original six-line fixture starts rows 1, 3 and 5 at 8.5, 32.5 and 56.5s.
+        func x(_ seconds: Double) -> CGFloat { track.bounds.width * CGFloat(seconds / track.maximum) }
+        // Melisma can preserve up to 0.35s of clock jitter on the initial pause.
+        await expectFrame("before", seconds: original, row: 3, tolerance: 0.4)
+        precondition(track.begin(at: x(original)))
+        track.move(to: x(11))
+        await expectFrame("backward", seconds: 11, row: 1)
+        track.move(to: x(59))
+        await expectFrame("forward", seconds: 59, row: 5)
+        if captureDrag {
+            await capture("dragging")
+            await expectFrame("held", seconds: 59, row: 5)
+        }
+        precondition(scrub.isEditing)
+        track.cancelTracking(with: nil)
+        precondition(!scrub.isEditing && scrub.preview == nil)
+        await expectFrame("cancelled", seconds: original, row: 3)
+        log("Lyric drag OK: \(mode) focus 3 -> 1 -> 5 -> 3, no seek committed")
     }
 
     private func checkPresentationPreferences() {
@@ -680,6 +739,7 @@ struct ListeningPreviewProbe: View {
         let target = stage.window?.hitTest(middle, with: nil)
         log("Stage lyric hit \(String(describing: target.map { type(of: $0) }))")
         precondition(target?.isDescendant(of: lyricsView) == true || target === lyricsView)
+        await checkLyricDrag(lyricsView, track: track)
         settings.melismaSpringEnabled = true
         settings.melismaWordLiftEnabled = true
         settings.melismaWordLiftHeight = 2.5

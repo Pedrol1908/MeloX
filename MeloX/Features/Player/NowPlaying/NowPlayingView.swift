@@ -16,6 +16,7 @@ struct NowPlayingView: View {
     @State private var pageTransition: NowPlayingTransitionCoordinator
     @State private var showsLyricsControls = true
     @State private var isSeeking = false
+    @State private var playbackScrub = PlaybackScrub()
     @State private var languageMenuPresented = false
     @State private var appleMusicControlsActivityGeneration = 0
     @State private var highlightedLyricID: LyricLine.ID?
@@ -179,6 +180,8 @@ struct NowPlayingView: View {
                 highlightedLyricID: $highlightedLyricID
             )
         }
+        // Scope the preview to this player, including its background MelismaStage.
+        .environment(playbackScrub)
         .keepsScreenAwake(keepsPlayerScreenAwake)
         .preferredColorScheme(.dark)
         .task(id: beatAnalysisTaskID) {

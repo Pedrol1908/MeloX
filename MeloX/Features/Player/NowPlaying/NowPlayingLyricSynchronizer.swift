@@ -2,16 +2,19 @@ import SwiftUI
 
 struct NowPlayingLyricSynchronizer: View {
     @Environment(PlayerStore.self) private var player
+    @Environment(PlaybackScrub.self) private var playbackScrub: PlaybackScrub?
     @Environment(AppSettings.self) private var settings
 
     let lyrics: [LyricLine]
     @Binding var highlightedLyricID: LyricLine.ID?
 
+    private var previewTime: TimeInterval? { playbackScrub?.previewPosition(for: player) }
+
     var body: some View {
         Color.clear
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
-            .onChange(of: player.progress, initial: true) {
+            .onChange(of: previewTime ?? player.progress, initial: true) {
                 synchronizeImmediately()
             }
             .task(id: synchronizationTrigger) {
@@ -26,7 +29,7 @@ struct NowPlayingLyricSynchronizer: View {
         return LyricSynchronizationTrigger(
             songID: player.currentSong?.id,
             seekRevision: player.seekRevision,
-            isPlaying: player.isPlaying,
+            isPlaying: player.isPlaying && previewTime == nil,
             advanceTime: advanceTime,
             lyricCount: lyrics.count,
             firstLyricID: lyrics.first?.id,
@@ -39,7 +42,7 @@ struct NowPlayingLyricSynchronizer: View {
             for: lyrics
         )
         let position = LyricPlaybackTimeline.position(
-            at: player.estimatedProgress() + advanceTime,
+            at: (previewTime ?? player.estimatedProgress()) + advanceTime,
             in: lyrics
         )
         updateHighlightedLyric(to: position.highlightedLyricID)
@@ -51,7 +54,7 @@ struct NowPlayingLyricSynchronizer: View {
             for: synchronizedLyrics
         )
 
-        while !Task.isCancelled {
+        while !Task.isCancelled, previewTime == nil {
             let adjustedProgress = player.estimatedProgress() + advanceTime
             let position = LyricPlaybackTimeline.position(
                 at: adjustedProgress,
