@@ -16,11 +16,16 @@ CHANGES = {
     "View/LyricsView.swift": (
         "ced6fde7c586097882139a5c2d0a90aa693940439ce455346d0398d406d6b18e",
         [
+            ("public var configuration = LyricsConfiguration() {",
+             """/// MeowX iOS: nil preserves MelismaKit's normal shared solver.
+    public var meowXScaleSpring: SpringParameters?
+    public var configuration = LyricsConfiguration() {"""),
             ("group.setMotion(y: target, scale: targetScale, focused: focused, at: now,",
              """group.setMotion(y: target, scale: targetScale, focused: focused, at: now,
                                 accent: scaleEnabled && clock.isPlaying && presentationActive
                                     && !interaction.suspended && !seek && !entryMotionActive
-                                    && now >= cascadeUntil && returnSpring == nil,"""),
+                                    && now >= cascadeUntil && returnSpring == nil
+                                    ? meowXScaleSpring : nil,"""),
         ],
     ),
     "Rendering/LyricsScene.swift": (
@@ -30,11 +35,11 @@ CHANGES = {
              "/// MeowX iOS: keep row movement and brightness independent of lyric emphasis."),
             ("func setMotion(y target: Double, scale size: Double, focused: Bool, at time: Double,",
              """func setMotion(y target: Double, scale size: Double, focused: Bool, at time: Double,
-                   accent: Bool,"""),
+                   accent: SpringParameters?,"""),
             ("scale.retarget(size, at: time, delay: delay, parameters: spring, preserveVelocity: preserveVelocity)",
              """// Use the existing per-row spring track for both line and word timing.
             // Retargeting a held line preserves its state rather than restarting the accent.
-            let scaleSpring = accent ? SpringParameters(mass: 1, damping: 16, stiffness: 380) : spring
+            let scaleSpring = accent ?? spring
             scale.retarget(size, at: time, delay: delay, parameters: scaleSpring, preserveVelocity: preserveVelocity)"""),
         ],
     ),

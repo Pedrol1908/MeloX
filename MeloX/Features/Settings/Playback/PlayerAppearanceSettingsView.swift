@@ -10,7 +10,6 @@ struct PlayerAppearanceSettingsView: View {
 
         Form {
             Section {
-                Toggle("ui.settings.player_appearance.melisma", isOn: $settings.usesMelismaPresentation)
                 Picker(
                     "ui.settings.player_appearance.background_style",
                     selection: $settings.backgroundSelection
@@ -21,65 +20,7 @@ struct PlayerAppearanceSettingsView: View {
                     Text(verbatim: "MelismaKit").tag(PlayerBackgroundStyle?.none)
                 }
 
-                valueSlider(
-                    title: L10n.string("ui.settings.player_appearance.saturation"),
-                    value: $settings.playerBackgroundSaturation,
-                    range: 0.4...1.2,
-                    step: 0.05,
-                    valueText:
-                        L10n.percent(settings.playerBackgroundSaturation)
-                )
-
-                if settings.backgroundSelection != .blurredArtwork {
-                    Picker(
-                        "ui.settings.player_appearance.render_quality",
-                        selection: $settings.playerBackgroundRenderQuality
-                    ) {
-                        ForEach(PlayerBackgroundRenderQuality.allCases) { quality in
-                            Text(quality.title).tag(quality)
-                        }
-                    }
-
-                    Text(settings.playerBackgroundRenderQuality.detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-
-                    valueSlider(
-                        title: L10n.string("ui.settings.player_appearance.motion_speed"),
-                        value:
-                            $settings
-                                .playerBackgroundMotionIntensity,
-                        range: 0.4...1.4,
-                        step: 0.1,
-                        valueText:
-                            L10n.percent(settings.playerBackgroundMotionIntensity)
-                    )
-
-                    if settings.backgroundSelection == .flowingLight {
-                        Toggle(
-                            "ui.settings.player_appearance.beat_vignette",
-                            isOn:
-                                $settings
-                                    .playerBackgroundBeatEffectsEnabled
-                        )
-                    } else {
-                        Toggle(
-                            "ui.settings.player_appearance.audio_response",
-                            isOn:
-                                $settings
-                                    .playerBackgroundAudioResponseEnabled
-                        )
-                    }
-                } else {
-                    valueSlider(
-                        title: L10n.string("ui.settings.player_appearance.blur"),
-                        value: $settings.playerBackgroundBlur,
-                        range: 0...140,
-                        step: 5,
-                        valueText:
-                            L10n.integer(Int(settings.playerBackgroundBlur))
-                    )
-                }
+                PlayerBackgroundControls()
 
                 Toggle(
                     "ui.settings.player_appearance.shrink_paused_artwork",
@@ -133,17 +74,89 @@ struct PlayerAppearanceSettingsView: View {
             L10n.string("ui.settings.player_appearance.background.blurred_artwork.footer")
         }
     }
+}
 
-    private func valueSlider(
-        title: String,
-        value: Binding<Double>,
-        range: ClosedRange<Double>,
-        step: Double,
-        valueText: String
-    ) -> some View {
+// Both screens edit the same background settings. The MelismaKit screen
+// only mounts these controls while its full presentation is selected.
+struct PlayerBackgroundControls: View {
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
+
+        PlayerSettingSlider(
+            title: L10n.string("ui.settings.player_appearance.saturation"),
+            value: $settings.playerBackgroundSaturation,
+            range: 0.4...1.2,
+            step: 0.05,
+            valueText:
+                L10n.percent(settings.playerBackgroundSaturation)
+        )
+
+        if settings.backgroundSelection != .blurredArtwork {
+            Picker(
+                "ui.settings.player_appearance.render_quality",
+                selection: $settings.playerBackgroundRenderQuality
+            ) {
+                ForEach(PlayerBackgroundRenderQuality.allCases) { quality in
+                    Text(quality.title).tag(quality)
+                }
+            }
+
+            Text(settings.playerBackgroundRenderQuality.detail)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            PlayerSettingSlider(
+                title: L10n.string("ui.settings.player_appearance.motion_speed"),
+                value:
+                    $settings
+                        .playerBackgroundMotionIntensity,
+                range: 0.4...1.4,
+                step: 0.1,
+                valueText:
+                    L10n.percent(settings.playerBackgroundMotionIntensity)
+            )
+
+            if settings.backgroundSelection == .flowingLight {
+                Toggle(
+                    "ui.settings.player_appearance.beat_vignette",
+                    isOn:
+                        $settings
+                            .playerBackgroundBeatEffectsEnabled
+                )
+            } else {
+                Toggle(
+                    "ui.settings.player_appearance.audio_response",
+                    isOn:
+                        $settings
+                            .playerBackgroundAudioResponseEnabled
+                )
+            }
+        } else {
+            PlayerSettingSlider(
+                title: L10n.string("ui.settings.player_appearance.blur"),
+                value: $settings.playerBackgroundBlur,
+                range: 0...140,
+                step: 5,
+                valueText:
+                    L10n.integer(Int(settings.playerBackgroundBlur))
+            )
+        }
+    }
+}
+
+struct PlayerSettingSlider: View {
+    let title: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let valueText: String
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             LabeledContent(title, value: valueText)
-            Slider(value: value, in: range, step: step)
+            Slider(value: $value, in: range, step: step)
                 .accessibilityLabel(title)
                 .accessibilityValue(valueText)
         }

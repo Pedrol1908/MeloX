@@ -370,7 +370,7 @@ if [[ "${MELOX_LIBRARY_PREVIEW_ONLY:-false}" == true ]]; then swift_optimization
 xcodebuild -resolvePackageDependencies -project MeloX.xcodeproj -scheme MeloX \
     -derivedDataPath build/Sim -clonedSourcePackagesDirPath "$PWD/build/Sim/SourcePackages"
 python3 Tools/Build/prepare_lyric_spring.py build/Sim
-xcodebuild -clonedSourcePackagesDirPath "$PWD/build/Sim/SourcePackages" -disableAutomaticPackageResolution -project MeloX.xcodeproj -scheme MeloX -configuration Debug SWIFT_OPTIMIZATION_LEVEL="$swift_optimization" SWIFT_COMPILATION_MODE=wholemodule -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/Sim ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build >build/simulator.log 2>&1 || { grep -E 'error:|failed|FAILED' build/simulator.log | tail -45; exit 1; }
+xcodebuild -clonedSourcePackagesDirPath "$PWD/build/Sim/SourcePackages" -disableAutomaticPackageResolution 'OTHER_SWIFT_FLAGS=$(inherited) -DMEOWX_LYRIC_SPRING' -project MeloX.xcodeproj -scheme MeloX -configuration Debug SWIFT_OPTIMIZATION_LEVEL="$swift_optimization" SWIFT_COMPILATION_MODE=wholemodule -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/Sim ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build >build/simulator.log 2>&1 || { grep -E 'error:|failed|FAILED' build/simulator.log | tail -45; exit 1; }
 python3 Tools/Build/prepare_lyric_spring.py build/Sim --verify
 xcrun simctl boot "$device"
 xcrun simctl bootstatus "$device" -b
@@ -391,7 +391,7 @@ launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/melox
 echo "$launch"
 pid=$(echo "$launch"|awk '{print $2}')
 for i in {1..480}; do
-    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud cloud-manage artwork headphones headphones-renamed headphones-beats headphones-max headphones-generic atmos-player paused atmos-lyrics scrub original lyrics-mixed atmos-settings queue playlist suggestions results dragging playlist-playing playlist-playing-b playlist-paused album-detail melisma-lyrics melisma-player melisma-background-settings melisma-lyrics-settings headphone-icon-settings headphones-remembered language-pronunciation language-hidden system-volume language-menu pronunciation-menu; do
+    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud cloud-manage artwork headphones headphones-renamed headphones-beats headphones-max headphones-generic atmos-player paused atmos-lyrics scrub original lyrics-mixed atmos-settings queue playlist suggestions results dragging playlist-playing playlist-playing-b playlist-paused album-detail melisma-lyrics melisma-player melisma-background-settings melisma-lyrics-settings headphone-icon-settings headphones-remembered language-pronunciation language-hidden system-volume language-menu pronunciation-menu melisma-entry melisma-default melisma-custom; do
         if [[ ! -e "$docs/$name.done" ]] && grep -qs "^Capture $name$" "$docs/report.txt"; then
             xcrun simctl io "$device" screenshot "build/probe/$name.png"
             if [[ "$name" == library || "$name" == favorites || "$name" == suggestions ]]; then
@@ -479,7 +479,10 @@ screens = ("library", "library-light", "pins", "recent", "favorites-light", "pla
            "melisma-lyrics", "melisma-player", "melisma-background-settings", "melisma-lyrics-settings",
            "headphones-max", "headphones-generic", "headphones-renamed", "headphones-beats",
            "headphone-icon-settings", "headphones-remembered", "language-pronunciation", "language-hidden",
-           "system-volume", "language-menu", "pronunciation-menu")
+           "system-volume", "language-menu", "pronunciation-menu", "melisma-entry", "melisma-default", "melisma-custom")
+assert "Melisma custom spring default off, saved values, opt-out and independent reset OK" in r
+assert "Melisma live opt-in and restore to original 98 percent OK" in r
+assert "Lyric scale original:" in r
 assert "System volume 7pt track and six transparent thumb states OK" in r
 assert "Standalone volume slider capsule geometry OK at minimum, midpoint and maximum" in r
 assert "Lyric spring OK for line and word timing, resync, replay and reduced motion" in r

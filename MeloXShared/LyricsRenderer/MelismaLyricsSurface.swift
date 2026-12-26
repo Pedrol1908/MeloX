@@ -82,6 +82,28 @@ struct MelismaLyricsSurface {
         }
     }
 
+    #if os(iOS)
+    /// Preserve MelismaKit's own scale and solver unless the listener opts in.
+    @MainActor static func configureSpring(
+        for view: LyricsView, configuration: inout LyricsConfiguration,
+        settings: AppSettings, reduceMotion: Bool
+    ) {
+        #if MEOWX_LYRIC_SPRING
+        let custom = settings.melismaSpringEnabled && !reduceMotion
+        guard custom else {
+            view.meowXScaleSpring = nil
+            return
+        }
+        configuration.effects.inactiveRowScale = 1 - settings.melismaSpringAmount
+        let speed = settings.melismaSpringSpeed
+        // Scale time while preserving the same damping ratio and peak height.
+        view.meowXScaleSpring = SpringParameters(
+            mass: 1, damping: 16 * speed, stiffness: 380 * speed * speed
+        )
+        #endif
+    }
+    #endif
+
     @MainActor private func update(_ view: LyricsView, state: Coordinator) {
         // Visibility is persisted by AppSettings. The library's built-in
         // context menu would only toggle it until the next clock update.
@@ -126,9 +148,7 @@ struct MelismaLyricsSurface {
         }
         config.motion.springDuration = 0.50
         config.motion.springBounce = 0.34
-        // Both the stand-alone Metal surface and the combined stage start
-        // unfocused lines at 94%. The active font size stays unchanged.
-        config.effects.inactiveRowScale = reduceMotion ? 1 : 0.94
+        Self.configureSpring(for: view, configuration: &config, settings: settings, reduceMotion: reduceMotion)
         config.appearance.contentOpacity = 0.88
         config.appearance.inactiveRowOpacity = profile == nil ? 0.90 : 0.80
         config.effects.blurTransition = 0.40

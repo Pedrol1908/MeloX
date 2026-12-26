@@ -11,7 +11,7 @@ APP_NAME="MeloX"
 DERIVED_DATA="$BUILD/DerivedData-iOS"
 STAGING="$BUILD/IPA"
 if [[ "$BUILD_VARIANT" == "dev2" ]]; then
-  DEV2_VERSION="2.3.9"
+  DEV2_VERSION="2.3.10"
   IPA_PATH="$BUILD/MeowX-$DEV2_VERSION-with-Watch-unsigned.ipa"
   NO_WATCH_IPA_PATH="$BUILD/MeowX-$DEV2_VERSION-iPhone-unsigned.ipa"
 else
@@ -108,7 +108,8 @@ if [[ "$BUILD_VARIANT" == "dev2" ]]; then
   xcodebuild -resolvePackageDependencies -project "$PROJECT" -scheme "$SCHEME" \
     -derivedDataPath "$DERIVED_DATA" -clonedSourcePackagesDirPath "$DERIVED_DATA/SourcePackages"
   python3 "$ROOT/Tools/Build/prepare_lyric_spring.py" "$DERIVED_DATA"
-  XCODE_OPTIONS+=(-clonedSourcePackagesDirPath "$DERIVED_DATA/SourcePackages" -disableAutomaticPackageResolution)
+  XCODE_OPTIONS+=(-clonedSourcePackagesDirPath "$DERIVED_DATA/SourcePackages" -disableAutomaticPackageResolution
+                  'OTHER_SWIFT_FLAGS=$(inherited) -DMEOWX_LYRIC_SPRING')
 fi
 
 xcodebuild clean build \

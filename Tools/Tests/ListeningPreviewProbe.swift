@@ -61,6 +61,10 @@ struct ListeningPreviewProbe: View {
                 }
             case 16:
                 NavigationStack { LyricsAppearanceSettingsView() }
+            case 17:
+                NavigationStack { LyricsSettingsView() }
+            case 18:
+                NavigationStack { MelismaSettingsView() }
             default: Color.black
             }
         }
@@ -331,7 +335,10 @@ struct ListeningPreviewProbe: View {
         let scratch = UserDefaults(suiteName: name)!
         defer { scratch.removePersistentDomain(forName: name) }
         let prefs = AppSettings(defaults: scratch)
-        precondition(!prefs.usesMelismaPresentation)
+        precondition(!prefs.usesMelismaPresentation && !prefs.melismaSpringEnabled)
+        prefs.melismaSpringEnabled = true
+        prefs.melismaSpringAmount = 0.09
+        prefs.melismaSpringSpeed = 1.3
         prefs.playerBackgroundStyle = .blurredArtwork
         prefs.lyricsStyle = .eva
         prefs.appleMusicLyrics.motionPreset = .custom
@@ -340,7 +347,17 @@ struct ListeningPreviewProbe: View {
         precondition(prefs.usesMelismaPresentation && prefs.lyricsPresentationSelection == nil)
         let restored = AppSettings(defaults: scratch)
         precondition(restored.lyricsStyle == .appleMusic && restored.backgroundSelection == nil)
+        precondition(restored.isMelismaLyricsActive && restored.melismaSpringEnabled)
+        precondition(restored.melismaSpringAmount == 0.09 && restored.melismaSpringSpeed == 1.3)
+        restored.melismaSpringEnabled = false
+        let disabled = AppSettings(defaults: scratch)
+        precondition(!disabled.melismaSpringEnabled && disabled.melismaSpringAmount == 0.09)
+        precondition(disabled.melismaSpringSpeed == 1.3)
+        restored.resetMelismaSpring()
+        precondition(restored.usesMelismaPresentation && !restored.melismaSpringEnabled)
+        precondition(restored.melismaSpringAmount == 0.06 && restored.melismaSpringSpeed == 1)
         restored.usesMelismaPresentation = false
+        precondition(!restored.isMelismaLyricsActive)
         precondition(restored.lyricsStyle == .eva && restored.backgroundSelection == .blurredArtwork)
         precondition(!restored.usesMelismaRenderer && restored.lyricsPresentationSelection == .custom)
         restored.lyricsPresentationSelection = nil
@@ -351,8 +368,12 @@ struct ListeningPreviewProbe: View {
         restored.lyricsPresentationSelection = .appleMusic26
         precondition(restored.backgroundSelection == .flowingLight && restored.lyricsStyle == .appleMusic)
         restored.usesMelismaPresentation = true
+        restored.melismaSpringEnabled = true
         restored.resetPlayerSettings()
-        precondition(!AppSettings(defaults: scratch).usesMelismaPresentation)
+        let reset = AppSettings(defaults: scratch)
+        precondition(!reset.usesMelismaPresentation && !reset.melismaSpringEnabled)
+        precondition(reset.isMelismaLyricsActive && reset.usesMelismaRenderer)
+        log("Melisma custom spring default off, saved values, opt-out and independent reset OK")
         log("Melisma presentation pickers, persistence, restoration and reset OK")
     }
 
@@ -558,6 +579,7 @@ struct ListeningPreviewProbe: View {
         }
         let lyricsView = stage.lyricsView
         let stageLyricsConfiguration = lyricsView.configuration
+        precondition(lyricsView.meowXScaleSpring == nil && stageLyricsConfiguration.effects.inactiveRowScale == 0.98)
         log("Stage canvas \(stage.bounds), panel \(viewport), composite \(lyricsView.isComposingIntoExternalSurface), artwork \(stage.artwork != nil)")
         precondition(lyricsView.isComposingIntoExternalSurface && viewport.height > 120)
         precondition(lyricsView.document?.groups.count == lyrics.lyrics.count && lyricsView.lastFrame != nil)
@@ -570,6 +592,16 @@ struct ListeningPreviewProbe: View {
         let target = stage.window?.hitTest(middle, with: nil)
         log("Stage lyric hit \(String(describing: target.map { type(of: $0) }))")
         precondition(target?.isDescendant(of: lyricsView) == true || target === lyricsView)
+        settings.melismaSpringEnabled = true
+        settings.melismaSpringAmount = 0.08
+        settings.melismaSpringSpeed = 1.2
+        try? await Task.sleep(for: .milliseconds(500))
+        precondition(abs(lyricsView.configuration.effects.inactiveRowScale - 0.92) < 0.001)
+        precondition(abs((lyricsView.meowXScaleSpring?.stiffness ?? 0) - 547.2) < 0.001)
+        settings.melismaSpringEnabled = false
+        try? await Task.sleep(for: .milliseconds(500))
+        precondition(lyricsView.meowXScaleSpring == nil && lyricsView.configuration.effects.inactiveRowScale == 0.98)
+        log("Melisma live opt-in and restore to original 98 percent OK")
         screen = 11
         await capture("melisma-player")
         guard let background = mounted(MelismaStageView.self).first else { preconditionFailure() }
@@ -580,6 +612,13 @@ struct ListeningPreviewProbe: View {
         await capture("melisma-background-settings")
         screen = 16
         await capture("melisma-lyrics-settings")
+        screen = 17
+        await capture("melisma-entry")
+        screen = 18
+        await capture("melisma-default")
+        settings.melismaSpringEnabled = true
+        await capture("melisma-custom")
+        settings.resetMelismaSpring()
         settings.backgroundSelection = .appleMusicBackdrop
         precondition(!settings.usesMelismaPresentation && !settings.usesMelismaRenderer)
         settings.usesMelismaRenderer = true
@@ -592,12 +631,21 @@ struct ListeningPreviewProbe: View {
     private func checkLyricSpring(_ configuration: LyricsConfiguration) {
         let view = MelismaKit.LyricsView(frame: CGRect(x: 0, y: 0, width: 393, height: 621))
         view.automaticDisplayUpdates = false
-        view.configuration = configuration
+        let name = UUID().uuidString
+        let scratch = UserDefaults(suiteName: name)!
+        defer { scratch.removePersistentDomain(forName: name) }
+        let prefs = AppSettings(defaults: scratch)
         let start = CACurrentMediaTime()
-        for pass in 0..<3 {
+        for pass in 0..<4 {
             let words = pass == 1
             let reduced = pass == 2
+            let original = pass == 3
             view.reduceMotionOverride = reduced
+            prefs.melismaSpringEnabled = !original
+            var config = configuration
+            MelismaLyricsSurface.configureSpring(for: view, configuration: &config, settings: prefs, reduceMotion: reduced)
+            view.configuration = config
+            precondition((view.meowXScaleSpring == nil) == (reduced || original))
             let lines: [LyricLine] = ["清晨", "海边", "微风", "远方"].enumerated().map { index, text in
                 let t = Double(index) * 2.4
                 let syllables = words ? [
@@ -622,15 +670,17 @@ struct ListeningPreviewProbe: View {
                 log("Lyric scale \(label): \(scales[0]) -> \(peak) -> \(scales.last!)")
                 precondition(!samples[0].active && samples.last!.active)
                 precondition(samples.allSatisfy { $0.y.isFinite && $0.scale.isFinite })
-                if reduced {
+                if original {
+                    precondition(abs(scales[0] - 0.98) < 0.003 && abs(scales.last! - 1) < 0.003)
+                } else if reduced {
                     precondition(scales.allSatisfy { abs($0 - 1) < 0.0001 })
                 } else {
                     precondition(abs(scales[0] - 0.94) < 0.005 && peak > 1.005 && peak < 1.04)
                     precondition(scales.suffix(6).allSatisfy { abs($0 - 1) < 0.002 })
                 }
             }
-            checkTransition(1, at: 2.4, label: reduced ? "reduced" : (words ? "word" : "line"))
-            guard !reduced else { continue }
+            checkTransition(1, at: 2.4, label: ["line", "word", "reduced", "original"][pass])
+            guard !reduced && !original else { continue }
             // A foreground clock resync snaps to the current line. Only the
             // following natural transition should spring again.
             view.synchronize(time: 3.5, playing: false, hostTime: host + 3.5)
@@ -691,7 +741,7 @@ struct ListeningPreviewProbe: View {
         let config = view.configuration
         precondition(view.document?.groups.count == lyrics.lyrics.count && !frame.groups.isEmpty)
         precondition(view.onLineTap != nil && view.seekTime(forGroup: 1) == lyrics.lyrics[1].time)
-        precondition(config.effects.inactiveRowScale == 0.94)
+        precondition(config.effects.inactiveRowScale == 0.98 && view.meowXScaleSpring == nil)
         precondition(config.content.showsTranslation == translated && config.layout.focusOffset == 0)
         precondition(!view.showsRowVisibilityMenuItems)
         precondition(view.defersSurfaceBlendToHost && config.effects.topEdgeFadeFraction == 0)

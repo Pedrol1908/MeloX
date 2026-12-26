@@ -2,6 +2,7 @@ import SwiftUI
 
 struct LyricsAppearanceSettingsView: View {
     @Environment(AppSettings.self) private var settings
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         @Bindable var settings = settings
@@ -10,7 +11,6 @@ struct LyricsAppearanceSettingsView: View {
 
         Form {
             Section {
-                Toggle("ui.settings.player_appearance.melisma", isOn: $settings.usesMelismaPresentation)
                 Picker("ui.settings.lyrics.appearance.style", selection: $settings.lyricsStyle) {
                     ForEach(LyricsStyle.allCases) { style in
                         Label(style.title, systemImage: style.systemImage)
@@ -30,9 +30,6 @@ struct LyricsAppearanceSettingsView: View {
                 }
 
                 if settings.lyricsStyle == .appleMusic {
-                    if !settings.usesMelismaPresentation {
-                        Toggle("ui.settings.lyrics.appearance.renderer_only", isOn: $settings.usesMelismaRenderer)
-                    }
                     Picker(
                         "ui.settings.lyrics.appearance.motion_preset",
                         selection: $settings.lyricsPresentationSelection
@@ -134,7 +131,10 @@ struct LyricsAppearanceSettingsView: View {
                                 )
                         )
                     } else {
-                        LabeledContent(L10n.string("ui.settings.lyrics.appearance.unfocused_scale"), value: "98%")
+                        LabeledContent(
+                            L10n.string("ui.settings.lyrics.appearance.unfocused_scale"),
+                            value: L10n.percent(unfocusedScale)
+                        )
                         LabeledContent(L10n.string("ui.settings.lyrics.appearance.line_spacing"), value: L10n.format("ui.common.points", 25))
                         LabeledContent(L10n.string("ui.settings.lyrics.appearance.paragraph_spacing"), value: L10n.format("ui.common.points", 39))
                         LabeledContent(L10n.string("ui.settings.lyrics.appearance.first_line_position"), value: L10n.format("ui.common.points", 60))
@@ -230,6 +230,15 @@ struct LyricsAppearanceSettingsView: View {
         }
         .navigationTitle("ui.settings.lyrics.appearance.title")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var unfocusedScale: Double {
+        guard settings.isMelismaLyricsActive else { return 0.98 }
+        if reduceMotion { return 1 }
+        #if MEOWX_LYRIC_SPRING
+        if settings.melismaSpringEnabled { return 1 - settings.melismaSpringAmount }
+        #endif
+        return 0.98
     }
 
     private var styleDescription: String {

@@ -22,6 +22,21 @@ struct LyricsSettingsView: View {
                 }
 
                 NavigationLink {
+                    MelismaSettingsView()
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("ui.settings.lyrics.melisma.title")
+                            Text("ui.settings.lyrics.melisma.subtitle")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "slider.horizontal.3")
+                    }
+                }
+
+                NavigationLink {
                     LyricsContentSettingsView()
                 } label: {
                     Label {
