@@ -475,6 +475,75 @@ struct ListeningPreviewProbe: View {
         log("Melisma presentation pickers, persistence, restoration and reset OK")
     }
 
+    // Exercise the same discovery and event binding as the mounted volume view,
+    // using ordinary UISliders so no test writes to an audio output.
+    private func checkSystemVolumeUpdates() {
+        let host = AlignedSystemVolumeView(frame: CGRect(x: 0, y: 0, width: 269, height: 32))
+        host.configureTrack()
+        let source = UIView(frame: host.bounds)
+        let wrapper = UIView(frame: source.bounds)
+        source.addSubview(wrapper)
+        func expect(_ level: Float, _ step: String) {
+            log("System volume \(step): expected \(level), actual \(host.track.level), hidden \(host.track.isHidden)")
+            precondition(!host.track.isHidden && abs(host.track.level - level) < 0.001, step)
+        }
+
+        host.refreshTrack(in: source, fallback: 0)
+        expect(0, "muted before native slider appears")
+        host.refreshTrack(in: source, fallback: 0.3)
+        expect(0.3, "before native slider appears")
+        let slider = UISlider(frame: wrapper.bounds.insetBy(dx: 8, dy: 4))
+        slider.value = 0.3
+        wrapper.addSubview(slider)
+        host.refreshTrack(in: source, fallback: 0.3)
+        slider.sendActions(for: .touchDown)
+        slider.value = 0.715
+        slider.sendActions(for: .valueChanged)
+        expect(0.715, "dragging")
+        slider.sendActions(for: .touchUpInside)
+        host.refreshTrack(in: source, fallback: 0.3)
+        expect(0.715, "stale output after release")
+        slider.isHidden = true
+        host.refreshTrack(in: source, fallback: 0.3)
+        expect(0.715, "temporary slider loss after release")
+        slider.isHidden = false
+        host.refreshTrack(in: source, fallback: 0.3)
+        slider.value = 0.775
+        slider.sendActions(for: .valueChanged)
+        expect(0.775, "second adjustment")
+        host.refreshTrack(in: source, fallback: 0.715)
+        expect(0.775, "late first adjustment")
+        host.refreshTrack(in: source, fallback: 0.775)
+        slider.value = 0.45
+        host.refreshTrack(in: source, fallback: 0.45)
+        expect(0.45, "external volume change")
+
+        slider.isEnabled = false
+        host.refreshTrack(in: source, fallback: 0.45)
+        precondition(!host.track.isHidden, "A temporarily disabled slider left a blank row")
+        let replacement = UISlider(frame: slider.frame)
+        replacement.value = 0.6
+        wrapper.addSubview(replacement)
+        host.refreshTrack(in: source, fallback: 0.6)
+        replacement.value = 0.65
+        replacement.sendActions(for: .valueChanged)
+        slider.removeFromSuperview()
+        slider.isEnabled = true
+        slider.value = 0.1
+        slider.sendActions(for: .valueChanged)
+        expect(0.65, "replacement ignores old slider")
+        replacement.removeFromSuperview()
+        let message = UILabel(frame: wrapper.bounds)
+        message.text = "Fixed volume"
+        wrapper.addSubview(message)
+        host.refreshTrack(in: source, fallback: 0.65)
+        precondition(host.track.isHidden, "The rail overlaps the fixed-volume message")
+        message.removeFromSuperview()
+        host.refreshTrack(in: source, fallback: 0.4)
+        expect(0.4, "fixed-volume message removed")
+        log("System volume updates OK: delayed slider, stale values, replacement and fixed output")
+    }
+
     private func checkSystemVolumeTrack() async {
         let mode = settings.playerVolumeControlMode
         defer { settings.playerVolumeControlMode = mode }
@@ -515,7 +584,14 @@ struct ListeningPreviewProbe: View {
         }
         log("System volume 7pt track and six transparent thumb states OK")
         precondition(host.track.frame == host.bounds && host.bounds.height == 32)
-        precondition(host.track.isHidden == (host.adjustableSlider == nil))
+        func recordRail(_ name: String) {
+            let frame = host.track.convert(host.track.bounds, to: window)
+            log("VolumeRail \(name) \(window.bounds.width) \(window.bounds.height) \(frame.minX) \(frame.midY) \(frame.width)")
+            precondition(host.track.window === window && !host.track.isHidden && host.track.alpha > 0.99,
+                         "Missing mounted system volume rail in \(name)")
+        }
+        recordRail("system-volume")
+        checkSystemVolumeUpdates()
 
         // Simulators often have fixed output. Render the real artwork at 2x
         // without changing system volume, including a 0% square-join regression.
@@ -547,17 +623,13 @@ struct ListeningPreviewProbe: View {
             }
         }
         log("System volume pixel checks OK: centered 7pt capsule at mute, midpoint and full volume")
-        // Capture the actual speaker row even on fixed-output simulators.
-        // The fixture is visual only, never write to the device slider.
-        fixture.frame = host.bounds
-        fixture.isOpaque = false
-        fixture.isUserInteractionEnabled = false
-        fixture.level = 0.45
-        let oldAlpha = view.alpha
-        view.alpha = 0
-        host.track.alpha = 0
-        host.addSubview(fixture)
+        // Keep the fixture offscreen. Only vary the displayed level of the mounted rail.
+        let original = host.track.level
+        let sample: Float = original > 0.5 ? 0.285 : 0.715
+        host.track.level = sample
         await capture("volume-alignment")
+        recordRail("volume-alignment")
+        fixture.level = 0.45
         host.adjusting?.wrappedValue = true
         try? await Task.sleep(for: .milliseconds(650))
         precondition(abs(host.track.expansion - 1) < 0.01)
@@ -578,18 +650,18 @@ struct ListeningPreviewProbe: View {
             precondition(alpha(64, mid) == 255 && abs(alpha(pixels.width - 64, mid) - 61) <= 2)
             precondition(alpha(1, mid - 16) < 5 && alpha(pixels.width - 2, mid - 16) < 5)
         }
+        host.track.level = sample
         await capture("volume-pressed")
+        recordRail("volume-pressed")
         host.adjusting?.wrappedValue = false
         try? await Task.sleep(for: .milliseconds(650))
         precondition(abs(host.track.expansion) < 0.01 && abs(host.track.frame.width - host.bounds.width) < 0.5)
         log("Volume press OK: centered 17pt, 105% width, round ends and unchanged touch area")
-        fixture.removeFromSuperview()
-        view.alpha = oldAlpha
-        host.track.alpha = 1
+        host.track.level = original
         host.setNeedsLayout()
         host.layoutIfNeeded()
         guard let slider = host.adjustableSlider else {
-            log("No adjustable system slider. Skipping live slider hit tests")
+            log("Mounted rail visible without an adjustable system slider. Hardware hit tests unavailable")
             return
         }
         for fraction: CGFloat in [0.1, 0.5, 0.9] {

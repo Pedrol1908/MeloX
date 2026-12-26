@@ -448,6 +448,32 @@ for x in stride(from: 0, to: image.pixelsWide, by: 12) {
 }
 print("Custom cover pixels", red, white, total)
 precondition(total > 0 && red * 4 > total && white * 25 > total, "Custom cover did not render")
+// Check the actual simulator screenshots. A detached drawing test can pass
+// while the mounted volume rail is hidden or covered by MPVolumeView.
+let report = try String(contentsOfFile: "build/probe/report.txt", encoding: .utf8)
+for name in ["system-volume", "volume-alignment", "volume-pressed"] {
+    let line = report.split(separator: "\n").first { $0.hasPrefix("VolumeRail \(name) ") }!
+    let values = line.split(separator: " ").dropFirst(2).compactMap { Double($0) }
+    precondition(values.count == 5 && values[0] > 0 && values[1] > 0 && values[4] > 160)
+    let data = try Data(contentsOf: URL(fileURLWithPath: "build/probe/\(name).png"))
+    let shot = NSBitmapImageRep(data: data)!.cgImage!
+    let sx = Double(shot.width) / values[0], sy = Double(shot.height) / values[1]
+    let strip = CGRect(x: (values[2] + values[4] * 0.1) * sx, y: (values[3] - 14) * sy,
+                       width: values[4] * 0.8 * sx, height: 28 * sy)
+    let pixels = NSBitmapImageRep(cgImage: shot.cropping(to: strip)!)
+    let middle = pixels.pixelsHigh / 2
+    func brightness(_ x: Int, _ y: Int) -> CGFloat {
+        let color = pixels.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!
+        return (color.redComponent + color.greenComponent + color.blueComponent) / 3
+    }
+    var visible = 0
+    for x in 0..<pixels.pixelsWide {
+        let background = (brightness(x, 2) + brightness(x, pixels.pixelsHigh - 3)) / 2
+        if brightness(x, middle) - background > 0.045 { visible += 1 }
+    }
+    print("Mounted volume rail", name, visible, "/", pixels.pixelsWide)
+    precondition(visible * 10 > pixels.pixelsWide * 8, "Blank or obstructed volume rail in \(name)")
+}
 // Sample the selected tab itself. Colored album artwork elsewhere is irrelevant.
 for (file, center) in [("favorites", 0.32), ("favorites-collage", 0.32),
                        ("favorites-nested", 0.50), ("library", 0.50), ("cloud", 0.68)] {
@@ -490,6 +516,7 @@ assert "Melisma custom spring default off, saved values, opt-out and independent
 assert "Melisma live opt-in and restore to original 98 percent OK" in r
 assert "Lyric scale original:" in r
 assert "System volume 7pt track and six transparent thumb states OK" in r
+assert "System volume updates OK: delayed slider, stale values, replacement and fixed output" in r
 assert "Volume press OK: centered 17pt" in r
 assert "System volume pixel checks OK: centered 7pt capsule at mute, midpoint and full volume" in r
 assert "Lyric spring OK for line and word timing, resync, replay and reduced motion" in r

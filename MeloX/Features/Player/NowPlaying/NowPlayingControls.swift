@@ -702,9 +702,14 @@ final class AlignedSystemVolumeView: UIView {
     let volumeView = MPVolumeView()
     let track = SystemVolumeTrack()
     var adjusting: Binding<Bool>?
-    private lazy var trackGesture = PlayerTrackGesture(owner: self, handler: #selector(trackTouched(_:)))
     private weak var observedSlider: UISlider?
     private var outputObservation: NSKeyValueObservation?
+    private var refreshTask: Task<Void, Never>?
+    private var hasSliderLevel = false
+
+    private static let sliderEvents: UIControl.Event = [
+        .touchDown, .valueChanged, .touchUpInside, .touchUpOutside, .touchCancel
+    ]
 
     func expandTrack(_ expansion: CGFloat) {
         track.expansion = expansion
@@ -713,11 +718,14 @@ final class AlignedSystemVolumeView: UIView {
 
     @objc private func trackTouched(_ gesture: UIGestureRecognizer) {
         switch gesture.state {
-        case .began: adjusting?.wrappedValue = true
+        case .began:
+            refreshFromNativeControl()
+            adjusting?.wrappedValue = observedSlider != nil
         case .ended, .cancelled, .failed:
             adjusting?.wrappedValue = false
-            // Let UISlider finish tracking before reconciling system limits or rounding.
-            Task { @MainActor [weak self] in self?.syncVolume() }
+            // Touch-up can precede UISlider.endTracking. Only read the native
+            // control after release, never overwrite it with a session sample.
+            scheduleRefresh()
         default: break
         }
     }
@@ -725,7 +733,7 @@ final class AlignedSystemVolumeView: UIView {
     func configureTrack() {
         track.frame = bounds
         track.isOpaque = false
-        track.isHidden = true
+        track.level = AVAudioSession.sharedInstance().outputVolume
         track.isUserInteractionEnabled = false
         track.contentMode = .redraw
         addSubview(track)
@@ -736,6 +744,9 @@ final class AlignedSystemVolumeView: UIView {
         volumeView.showsRouteButton = false
         volumeView.tintColor = UIColor.white.withAlphaComponent(0.62)
         addSubview(volumeView)
+        // The control may appear late or be replaced by a different output.
+        // Protect the whole row while leaving the native slider's gestures alone.
+        addGestureRecognizer(PlayerTrackGesture(owner: self, handler: #selector(trackTouched(_:))))
 
         // Leave the native touch surface, VoiceOver and fixed-output message
         // intact. A nil image would restore the stock thumb or track.
@@ -761,64 +772,110 @@ final class AlignedSystemVolumeView: UIView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         outputObservation = nil
+        refreshTask?.cancel()
         guard window != nil else { return }
-        outputObservation = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.initial, .new]) { [weak self] _, _ in
-            Task { @MainActor [weak self] in self?.syncVolume() }
+        hasSliderLevel = false
+        outputObservation = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.window != nil, self.observedSlider?.isTracking != true else { return }
+                self.refreshFromNativeControl()
+                self.scheduleRefresh()
+            }
         }
+        refreshFromNativeControl()
+        scheduleRefresh()
         setNeedsLayout()
     }
 
     @objc private nonisolated func refreshOutput(_ notification: Notification) {
+        let routeChanged = notification.name == AVAudioSession.routeChangeNotification
         Task { @MainActor [weak self] in
-            self?.syncVolume()
-            self?.setNeedsLayout()
+            guard let self, self.window != nil else { return }
+            if routeChanged { self.hasSliderLevel = false }
+            self.refreshFromNativeControl()
+            self.scheduleRefresh()
+            self.setNeedsLayout()
         }
     }
 
-    private func syncVolume() {
-        guard observedSlider?.isTracking != true else { return }
-        track.level = AVAudioSession.sharedInstance().outputVolume
-        if track.isHidden != (adjustableSlider == nil) { setNeedsLayout() }
+    /// MPVolumeView can create its slider after its host has finished layout.
+    /// Recheck after UIKit settles without polling while the player is idle.
+    private func scheduleRefresh() {
+        refreshTask?.cancel()
+        refreshTask = Task { @MainActor [weak self] in
+            for delay in [50, 150, 500] {
+                do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
+                guard let self, self.window != nil else { return }
+                self.refreshFromNativeControl()
+            }
+        }
+    }
+
+    private func refreshFromNativeControl() {
+        refreshTrack(in: volumeView, fallback: AVAudioSession.sharedInstance().outputVolume)
+    }
+
+    /// The native slider is the source of truth even when playback is paused.
+    /// The audio session may keep returning the same old level after every drag.
+    func refreshTrack(in source: UIView, fallback: @autoclosure () -> Float) {
+        let slider = findSlider(in: source)
+        if observedSlider !== slider {
+            observedSlider?.removeTarget(self, action: #selector(volumeChanged(_:)), for: Self.sliderEvents)
+            observedSlider = slider
+            slider?.addTarget(self, action: #selector(volumeChanged(_:)), for: Self.sliderEvents)
+        }
+        if let slider {
+            track.isHidden = false
+            volumeChanged(slider)
+        } else {
+            // An absent or disabled slider alone does not mean fixed output.
+            // Keep a visible rail at mute and during transient layout changes.
+            track.isHidden = showsOutputMessage(in: source)
+            if track.isHidden { hasSliderLevel = false }
+            if !hasSliderLevel { track.level = fallback() }
+        }
     }
 
     @objc private func volumeChanged(_ slider: UISlider) {
-        // While tracking, the system volume observation can trail the finger.
+        guard slider === observedSlider else { return }
+        hasSliderLevel = true
         track.level = slider.value
     }
 
-    var adjustableSlider: UISlider? {
-        func findSlider(in view: UIView) -> UISlider? {
-            guard !view.isHidden, view.alpha > 0.01, view.isUserInteractionEnabled else { return nil }
-            if let slider = view as? UISlider { return slider.isEnabled ? slider : nil }
-            for child in view.subviews {
-                if let slider = findSlider(in: child) { return slider }
-            }
-            return nil
+    private func findSlider(in view: UIView) -> UISlider? {
+        guard !view.isHidden, view.alpha > 0.01, view.isUserInteractionEnabled else { return nil }
+        if let slider = view as? UISlider { return slider.isEnabled ? slider : nil }
+        for child in view.subviews {
+            if let slider = findSlider(in: child) { return slider }
         }
-        return findSlider(in: volumeView)
+        return nil
     }
+
+    private func showsOutputMessage(in view: UIView) -> Bool {
+        guard !view.isHidden, view.alpha > 0.01, !(view is UISlider) else { return false }
+        if let label = view as? UILabel {
+            return !label.bounds.isEmpty && label.text?.isEmpty == false
+        }
+        return view.subviews.contains { showsOutputMessage(in: $0) }
+    }
+
+    var adjustableSlider: UISlider? { findSlider(in: volumeView) }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         expandTrack(track.expansion)
         volumeView.frame = bounds
         volumeView.layoutIfNeeded()
-        let slider = adjustableSlider
-        track.isHidden = slider == nil
-        if observedSlider !== slider {
-            observedSlider?.removeTarget(self, action: #selector(volumeChanged(_:)), for: .valueChanged)
-            observedSlider?.removeGestureRecognizer(trackGesture)
-            observedSlider = slider
-            slider?.addGestureRecognizer(trackGesture)
-            slider?.addTarget(self, action: #selector(volumeChanged(_:)), for: .valueChanged)
-            syncVolume()
-        }
+        refreshFromNativeControl()
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
-        // Retain the full 32pt hit area even when UIKit insets its slider.
-        guard let hit, let slider = adjustableSlider, slider.isDescendant(of: hit) else { return hit }
+        guard let hit else { return nil }
+        // Rebind on the very first touch even if the native slider was
+        // installed without another layout pass on our outer view.
+        if observedSlider !== adjustableSlider { refreshFromNativeControl() }
+        guard let slider = observedSlider, slider.isDescendant(of: hit) else { return hit }
         return slider
     }
 }
