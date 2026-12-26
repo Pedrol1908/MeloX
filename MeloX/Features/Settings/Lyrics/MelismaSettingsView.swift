@@ -27,6 +27,41 @@ struct MelismaSettingsView: View {
 
             #if MEOWX_LYRIC_SPRING
             Section {
+                Toggle("ui.settings.lyrics.content.official_word_by_word", isOn: $settings.lyricsWordByWord)
+                Toggle("ui.settings.lyrics.content.pseudo_word_by_word", isOn: $settings.lyricsPseudoWordByWord)
+                Toggle("ui.settings.lyrics.melisma.word_lift", isOn: $settings.melismaWordLiftEnabled)
+
+                if settings.melismaWordLiftEnabled {
+                    PlayerSettingSlider(
+                        title: L10n.string("ui.settings.lyrics.melisma.word_lift_height"),
+                        value: $settings.melismaWordLiftHeight,
+                        range: AppSettings.melismaWordLiftHeightRange,
+                        step: 0.5,
+                        valueText: L10n.format("ui.settings.lyrics.melisma.word_lift_height_value", settings.melismaWordLiftHeight)
+                    )
+                    PlayerSettingSlider(
+                        title: L10n.string("ui.settings.lyrics.melisma.word_lift_speed"),
+                        value: $settings.melismaWordLiftSpeed,
+                        range: AppSettings.melismaWordLiftSpeedRange,
+                        step: 0.1,
+                        valueText: L10n.format("ui.settings.lyrics.melisma.speed_value", settings.melismaWordLiftSpeed)
+                    )
+                    Button("ui.settings.lyrics.melisma.word_lift_reset") {
+                        settings.resetMelismaWordLift()
+                    }
+                }
+            } header: {
+                Text("ui.settings.lyrics.content.section.word_by_word")
+            } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    if settings.melismaWordLiftEnabled && !settings.lyricsWordByWord && !settings.lyricsPseudoWordByWord {
+                        Text("ui.settings.lyrics.melisma.word_lift_disabled")
+                    }
+                    Text("ui.settings.lyrics.melisma.word_lift_detail")
+                }
+            }
+
+            Section {
                 Toggle("ui.settings.lyrics.melisma.spring", isOn: $settings.melismaSpringEnabled)
 
                 if settings.melismaSpringEnabled {

@@ -1,6 +1,6 @@
 """MeowX iOS adaptation of MelismaKit 1.2.0 (kmgcc, AGPL-3.0-only).
 
-Only touch the two verified source files in this build's isolated SwiftPM
+Only touch verified source files in this build's isolated SwiftPM
 checkout. Never patch an installed package, shared cache or project checkout.
 """
 from pathlib import Path
@@ -28,9 +28,36 @@ CHANGES = {
                                     ? meowXScaleSpring : nil,"""),
         ],
     ),
+    "Configuration/LyricsConfiguration.swift": (
+        "d101ea1a7467e27d2a064241f7fa197176a33130155f2dea308762de3746b34e",
+        [
+            ("public var effects = Effects()",
+             """public var effects = Effects()
+    /// Optional per-word rise, in points. A nil height keeps the stock solver.
+    public var meowXWordLiftHeight: Double?
+    public var meowXWordLiftSpeed: Double?
+
+    public func meowXWordOffset(elapsed: Double, duration: Double) -> Double? {
+        guard let height = meowXWordLiftHeight else { return nil }
+        let progress = Curves.clamp(elapsed * (meowXWordLiftSpeed ?? 1) / max(0.01, duration))
+        return -height * Curves.easeOut.value(at: progress)
+    }"""),
+        ],
+    ),
     "Rendering/LyricsScene.swift": (
         "3c85e87d569882b6c7d1a9024e130caa5e2e5ad15eb46f05437aa3cd7224d9a2",
         [
+            ("local.float = float",
+             """// Use the same media time and release as the original sweep.
+        // Subtitles, backing vocals and long-note emphasis stay independent.
+        if !context.lineTimed, !context.background, !context.reduceMotion,
+           let offset = context.config.meowXWordOffset(
+               elapsed: riseTime - placement.atom.word.range.start, duration: duration
+           ) {
+            local.float = offset * lineFallMultiplier
+        } else {
+            local.float = float
+        }"""),
             ("/// Position, scale and focus brightness share one launch and solver.",
              "/// MeowX iOS: keep row movement and brightness independent of lyric emphasis."),
             ("func setMotion(y target: Double, scale size: Double, focused: Bool, at time: Double,",

@@ -35,6 +35,8 @@ struct MelismaLyricsSurface {
     final class Coordinator {
         var lines: [LyricLine] = []
         var hasWordTiming = false
+        var estimatesMissing = false
+        var showsAuthored = true
         var duration: TimeInterval = 0
         #if os(iOS)
         var interludePolicy: LyricInterludeDetectionPolicy?
@@ -89,6 +91,10 @@ struct MelismaLyricsSurface {
         settings: AppSettings, reduceMotion: Bool
     ) {
         #if MEOWX_LYRIC_SPRING
+        if settings.melismaWordLiftEnabled && !reduceMotion {
+            configuration.meowXWordLiftHeight = settings.melismaWordLiftHeight
+            configuration.meowXWordLiftSpeed = settings.melismaWordLiftSpeed
+        }
         let custom = settings.melismaSpringEnabled && !reduceMotion
         guard custom else {
             view.meowXScaleSpring = nil
@@ -178,7 +184,16 @@ struct MelismaLyricsSurface {
         config.typography.fontSize = fontSize
         config.content.showsTranslation = settings.lyricsTranslationEnabled
         config.content.showsRomanization = settings.lyricsRomanizationEnabled
-        config.effects.forcesLineTiming = !settings.lyricsWordByWord
+        #if os(iOS)
+        let estimateMissing = settings.lyricsPseudoWordByWord
+        #else
+        let estimateMissing = false
+        #endif
+        // When only estimates are enabled, keep existing word-timed rows
+        // line-synchronized and estimate only rows without authored timing.
+        let showAuthored = !estimateMissing || settings.lyricsWordByWord
+        let timingChanged = state.estimatesMissing != estimateMissing || state.showsAuthored != showAuthored
+        config.effects.forcesLineTiming = !settings.lyricsWordByWord && !estimateMissing
         config.motion.isSpringEnabled = !reduceMotion
         config.effects.isInactiveRowScaleEnabled = !reduceMotion
         config.effects.isEmphasisEnabled = !reduceMotion
@@ -285,7 +300,9 @@ struct MelismaLyricsSurface {
         let policyChanged = state.countdownEnabled != settings.lyricsInterludeCountdownEnabled
         state.countdownEnabled = settings.lyricsInterludeCountdownEnabled
         #endif
-        if changed || policyChanged {
+        if changed || policyChanged || timingChanged {
+            state.estimatesMissing = estimateMissing
+            state.showsAuthored = showAuthored
             state.lines = lines
             state.duration = duration
             #if os(iOS)
@@ -293,7 +310,10 @@ struct MelismaLyricsSurface {
             #else
             let gaps = state.countdownEnabled ? LyricInterludeTimeline.interludes(in: lines) : []
             #endif
-            let document = MelismaModel.LyricsDocument(lines: lines, duration: duration, interludes: gaps)
+            let document = MelismaModel.LyricsDocument(
+                lines: lines, duration: duration, interludes: gaps,
+                estimateMissing: estimateMissing, showAuthored: showAuthored
+            )
             view.install(document: document, time: time, playing: playing)
             if !playing && !view.bounds.isEmpty {
                 _ = view.synchronize(time: time, playing: false, seek: true, motion: .immediate)

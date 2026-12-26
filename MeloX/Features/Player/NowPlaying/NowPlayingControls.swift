@@ -528,13 +528,45 @@ struct AudioRoutePicker: UIViewRepresentable {
     }
 }
 
+/// Paint in the speaker row's coordinate system. MPVolumeView can inset or
+/// vertically offset its slider, including when the output route changes.
+final class SystemVolumeTrack: UIView {
+    var level: Float = 0 {
+        didSet { if level != oldValue { setNeedsDisplay() } }
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let context = UIGraphicsGetCurrentContext(), bounds.width > 0 else { return }
+        let rail = CGRect(x: bounds.minX, y: bounds.midY - 3.5, width: bounds.width, height: 7)
+        let amount = CGFloat(min(1, max(0, level)))
+        let rtl = effectiveUserInterfaceLayoutDirection == .rightToLeft
+        let scale = max(1, contentScaleFactor)
+        let split = (rail.width * (rtl ? 1 - amount : amount) * scale).rounded() / scale
+        let (left, right) = rail.divided(atDistance: split, from: .minXEdge)
+        context.saveGState()
+        UIBezierPath(roundedRect: rail, cornerRadius: 3.5).addClip()
+        context.setFillColor(UIColor.white.withAlphaComponent(rtl ? 0.24 : 0.62).cgColor)
+        context.fill(left)
+        context.setFillColor(UIColor.white.withAlphaComponent(rtl ? 0.62 : 0.24).cgColor)
+        context.fill(right)
+        context.restoreGState()
+    }
+}
+
 final class AlignedSystemVolumeView: UIView {
-    private static let trackHeight: CGFloat = 7
     let volumeView = MPVolumeView()
-    private let trackMask = CAShapeLayer()
-    private weak var maskedSlider: UISlider?
+    let track = SystemVolumeTrack()
+    private weak var observedSlider: UISlider?
+    private var outputObservation: NSKeyValueObservation?
 
     func configureTrack() {
+        track.frame = bounds
+        track.isOpaque = false
+        track.isHidden = true
+        track.isUserInteractionEnabled = false
+        track.contentMode = .redraw
+        addSubview(track)
+
         volumeView.frame = bounds
         volumeView.backgroundColor = .clear
         volumeView.showsVolumeSlider = true
@@ -542,45 +574,53 @@ final class AlignedSystemVolumeView: UIView {
         volumeView.tintColor = UIColor.white.withAlphaComponent(0.62)
         addSubview(volumeView)
 
-        // A non-nil transparent image replaces the system thumb. UIImage()
-        // or nil can restore the default white capsule when tracking starts.
+        // Leave the native touch surface, VoiceOver and fixed-output message
+        // intact. A nil image would restore the stock thumb or track.
         let thumb = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 32))
             .image { _ in }.withRenderingMode(.alwaysOriginal)
-        // Style the slider images only. Fixed-volume outputs show a system
-        // message in the same view which must retain the full height.
-        let size = CGSize(width: 9, height: Self.trackHeight)
-        let track = UIGraphicsImageRenderer(size: size)
-        func segment(_ alpha: CGFloat, corners: UIRectCorner) -> UIImage {
-            let radius = size.height / 2
-            return track.image { _ in
-                UIColor.white.withAlphaComponent(alpha).setFill()
-                UIBezierPath(roundedRect: CGRect(origin: .zero, size: size),
-                             byRoundingCorners: corners,
-                             cornerRadii: CGSize(width: radius, height: radius)).fill()
-            }
-            .resizableImage(withCapInsets: UIEdgeInsets(top: 0, left: 4, bottom: 0, right: 4),
-                            resizingMode: .stretch)
-            .withRenderingMode(.alwaysOriginal)
-        }
-        let rtl = effectiveUserInterfaceLayoutDirection == .rightToLeft
-        let left: UIRectCorner = [.topLeft, .bottomLeft]
-        let right: UIRectCorner = [.topRight, .bottomRight]
-        let filled = segment(0.62, corners: rtl ? right : left)
-        let remaining = segment(0.24, corners: rtl ? left : right)
+        let clear = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 7))
+            .image { _ in }.withRenderingMode(.alwaysOriginal)
         let states: [UIControl.State] = [.normal, .highlighted, .selected, .disabled,
                                          .focused, [.selected, .highlighted]]
         for state in states {
             volumeView.setVolumeThumbImage(thumb, for: state)
-            volumeView.setMinimumVolumeSliderImage(filled, for: state)
-            volumeView.setMaximumVolumeSliderImage(remaining, for: state)
+            volumeView.setMinimumVolumeSliderImage(clear, for: state)
+            volumeView.setMaximumVolumeSliderImage(clear, for: state)
         }
-        NotificationCenter.default.addObserver(self, selector: #selector(routeChanged(_:)),
-                                               name: AVAudioSession.routeChangeNotification, object: nil)
+
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(refreshOutput(_:)),
+                           name: AVAudioSession.routeChangeNotification, object: nil)
+        center.addObserver(self, selector: #selector(refreshOutput(_:)),
+                           name: UIApplication.didBecomeActiveNotification, object: nil)
     }
 
-    @objc private nonisolated func routeChanged(_ notification: Notification) {
-        // A new route may replace the slider with a label or vice versa.
-        Task { @MainActor [weak self] in self?.setNeedsLayout() }
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        outputObservation = nil
+        guard window != nil else { return }
+        outputObservation = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.initial, .new]) { [weak self] _, _ in
+            Task { @MainActor [weak self] in self?.syncVolume() }
+        }
+        setNeedsLayout()
+    }
+
+    @objc private nonisolated func refreshOutput(_ notification: Notification) {
+        Task { @MainActor [weak self] in
+            self?.syncVolume()
+            self?.setNeedsLayout()
+        }
+    }
+
+    private func syncVolume() {
+        guard observedSlider?.isTracking != true else { return }
+        track.level = AVAudioSession.sharedInstance().outputVolume
+        if track.isHidden != (adjustableSlider == nil) { setNeedsLayout() }
+    }
+
+    @objc private func volumeChanged(_ slider: UISlider) {
+        // While tracking, the system volume observation can trail the finger.
+        track.level = slider.value
     }
 
     var adjustableSlider: UISlider? {
@@ -597,29 +637,17 @@ final class AlignedSystemVolumeView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        track.frame = bounds
         volumeView.frame = bounds
         volumeView.layoutIfNeeded()
         let slider = adjustableSlider
-        if maskedSlider !== slider {
-            if maskedSlider?.layer.mask === trackMask { maskedSlider?.layer.mask = nil }
-            maskedSlider = slider
+        track.isHidden = slider == nil
+        if observedSlider !== slider {
+            observedSlider?.removeTarget(self, action: #selector(volumeChanged(_:)), for: .valueChanged)
+            observedSlider = slider
+            slider?.addTarget(self, action: #selector(volumeChanged(_:)), for: .valueChanged)
+            syncVolume()
         }
-        guard let slider, slider.layer.mask == nil || slider.layer.mask === trackMask else { return }
-        Self.roundTrack(of: slider, using: trackMask)
-    }
-
-    // At mute or full volume the square join between the two stretchable
-    // images becomes an outside edge. Round the combined slider only.
-    static func roundTrack(of slider: UISlider, using mask: CAShapeLayer) {
-        let track = slider.trackRect(forBounds: slider.bounds)
-        guard track.width > 0 else { return }
-        let rect = track.insetBy(dx: 0, dy: (track.height - trackHeight) / 2)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        mask.frame = slider.bounds
-        mask.path = UIBezierPath(roundedRect: rect, cornerRadius: trackHeight / 2).cgPath
-        if slider.layer.mask !== mask { slider.layer.mask = mask }
-        CATransaction.commit()
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
@@ -648,7 +676,7 @@ private struct SystemVolumeSlider: UIViewRepresentable {
     ) -> CGSize? {
         CGSize(
             width: proposal.width ?? 200,
-            height: max(proposal.height ?? 32, 32)
+            height: 32
         )
     }
 }

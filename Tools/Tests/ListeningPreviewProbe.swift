@@ -76,6 +76,7 @@ struct ListeningPreviewProbe: View {
         settings.usesMelismaRenderer = true
         settings.lyricsTapToSeek = true
         checkLyricTimeline()
+        checkWordLiftPreferences()
         checkPresentationPreferences()
         settings.lyricsTranslationEnabled = true
         settings.appleMusicLyricsInterfaceAutoHideDelay = 15
@@ -128,6 +129,19 @@ struct ListeningPreviewProbe: View {
         settings.lyricsTranslationEnabled = true
         await capture("lyrics-mixed")
         checkLyricSurface(translated: true)
+        settings.lyricsPseudoWordByWord = true
+        settings.melismaWordLiftEnabled = true
+        await capture("melisma-estimated")
+        guard let surface = mounted(MelismaKit.LyricsView.self).first(where: { $0.automaticDisplayUpdates }) else {
+            preconditionFailure("Missing active lyric view")
+        }
+        precondition(surface.document?.groups[1].main.hasEffectiveWordTiming == true)
+        precondition(surface.configuration.meowXWordLiftHeight == 2 && !surface.configuration.effects.forcesLineTiming)
+        settings.lyricsPseudoWordByWord = false
+        settings.melismaWordLiftEnabled = false
+        try? await Task.sleep(for: .milliseconds(500))
+        precondition(surface.document?.groups[1].main.isWordTimed == false)
+        log("Live pseudo timing on and off OK")
         lyrics.setPreviewLines(previous)
         await checkPresentation()
         player.setPreviewPlaying(false)
@@ -390,61 +404,85 @@ struct ListeningPreviewProbe: View {
         precondition(view.bounds.height >= 32 && view.bounds.width > 160)
         precondition(view.frame == host.bounds && host.layer.mask == nil && view.layer.mask == nil,
                      "Fixed-volume message must keep the entire view")
+        func bitmap(_ image: CGImage) -> CGContext {
+            let context = CGContext(data: nil, width: image.width, height: image.height,
+                                    bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                                    space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue |
+                                        CGBitmapInfo.byteOrder32Big.rawValue)!
+            context.clear(CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            return context
+        }
         let states: [UIControl.State] = [.normal, .highlighted, .selected, .disabled, .focused,
                                          [.selected, .highlighted]]
         for state in states {
-            precondition(view.minimumVolumeSliderImage(for: state)?.size.height == 7)
-            precondition(view.maximumVolumeSliderImage(for: state)?.size.height == 7)
-            guard let thumb = view.volumeThumbImage(for: state), thumb.size.height >= 32,
-                  let image = thumb.cgImage else {
-                preconditionFailure("Missing thumb override for \(state.rawValue)")
-            }
-            let bitmap = CGContext(data: nil, width: image.width, height: image.height,
-                                   bitsPerComponent: 8, bytesPerRow: image.width * 4,
-                                   space: CGColorSpaceCreateDeviceRGB(),
-                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-            bitmap.clear(CGRect(x: 0, y: 0, width: image.width, height: image.height))
-            bitmap.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-            let pixels = UnsafeRawBufferPointer(start: bitmap.data, count: bitmap.bytesPerRow * image.height)
-            precondition(pixels.allSatisfy { $0 == 0 })
-        }
-        log("System volume 7pt track and six transparent thumb states OK")
-
-        func checkCapsule(_ slider: UISlider) {
-            guard let path = (slider.layer.mask as? CAShapeLayer)?.path else {
-                preconditionFailure("Missing slider-only volume mask")
-            }
-            let track = slider.trackRect(forBounds: slider.bounds)
-            let rect = path.boundingBoxOfPath
-            precondition(abs(rect.height - 7) < 0.01 && abs(rect.midY - track.midY) < 0.01)
-            precondition(abs(rect.minX - track.minX) < 0.01 && abs(rect.maxX - track.maxX) < 0.01)
-            for x in [rect.minX + 0.5, rect.maxX - 0.5] {
-                precondition(path.contains(CGPoint(x: x, y: rect.midY)))
-                for y in [rect.minY + 0.5, rect.maxY - 0.5] {
-                    precondition(!path.contains(CGPoint(x: x, y: y)), "Square volume end")
+            let images = [view.volumeThumbImage(for: state), view.minimumVolumeSliderImage(for: state),
+                          view.maximumVolumeSliderImage(for: state)]
+            precondition(images[0]?.size.height == 32)
+            precondition(images[1]?.size.height == 7 && images[2]?.size.height == 7)
+            for image in images {
+                let rendered = bitmap(image!.cgImage!)
+                withExtendedLifetime(rendered) {
+                    let pixels = UnsafeRawBufferPointer(start: rendered.data, count: rendered.bytesPerRow * rendered.height)
+                    precondition(pixels.allSatisfy { $0 == 0 }, "Native volume artwork must be clear")
                 }
             }
         }
+        log("System volume 7pt track and six transparent thumb states OK")
+        precondition(host.track.frame == host.bounds && host.bounds.height == 32)
+        precondition(host.track.isHidden == (host.adjustableSlider == nil))
 
-        // Simulator can expose only the fixed-output message. Change values
-        // on an isolated UIKit fixture, never on MPVolumeView's own slider.
-        let fixture = UISlider(frame: view.bounds)
-        fixture.setThumbImage(view.volumeThumbImage(for: .normal), for: .normal)
-        fixture.setMinimumTrackImage(view.minimumVolumeSliderImage(for: .normal), for: .normal)
-        fixture.setMaximumTrackImage(view.maximumVolumeSliderImage(for: .normal), for: .normal)
-        let mask = CAShapeLayer()
-        for value: Float in [0, 0.5, 1] {
-            fixture.value = value
-            fixture.layoutIfNeeded()
-            AlignedSystemVolumeView.roundTrack(of: fixture, using: mask)
-            checkCapsule(fixture)
+        // Simulators often have fixed output. Render the real artwork at 2x
+        // without changing system volume, including a 0% square-join regression.
+        let fixture = SystemVolumeTrack(frame: CGRect(x: 0, y: 0, width: 269, height: 32))
+        fixture.semanticContentAttribute = .forceLeftToRight
+        fixture.contentScaleFactor = 2
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: fixture.bounds.size, format: format)
+        for level: Float in [0, 0.5, 1] {
+            fixture.level = level
+            let image = renderer.image { _ in fixture.draw(fixture.bounds) }
+            let pixels = bitmap(image.cgImage!)
+            withExtendedLifetime(pixels) {
+                let buffer = pixels.data!.assumingMemoryBound(to: UInt8.self)
+                func alpha(_ x: Int, _ y: Int) -> Int { Int(buffer[y * pixels.bytesPerRow + 4 * x + 3]) }
+                let mid = pixels.height / 2
+                let last = pixels.width - 1
+                let rows = (0..<pixels.height).filter { alpha(64, $0) > 5 }
+                precondition(rows == Array((mid - 7)..<(mid + 7)), "Volume rail off speaker center")
+                for x in [1, last - 1] {
+                    precondition(alpha(x, mid) > 40)
+                    precondition(alpha(x, mid - 7) < 5 && alpha(x, mid + 6) < 5, "Square volume end")
+                }
+                precondition(abs(alpha(64, mid) - (level > 0 ? 158 : 61)) <= 2)
+                precondition(abs(alpha(last - 64, mid) - (level == 1 ? 158 : 61)) <= 2)
+                precondition((1..<last).allSatisfy { alpha($0, mid) > 40 }, "Gap in volume rail")
+            }
         }
-        log("Standalone volume slider capsule geometry OK at minimum, midpoint and maximum")
+        log("System volume pixel checks OK: centered 7pt capsule at mute, midpoint and full volume")
+        // Capture the actual speaker row even on fixed-output simulators.
+        // The fixture is visual only, never write to the device slider.
+        fixture.frame = host.bounds
+        fixture.isOpaque = false
+        fixture.isUserInteractionEnabled = false
+        fixture.level = 0.45
+        let oldAlpha = view.alpha
+        view.alpha = 0
+        host.track.alpha = 0
+        host.addSubview(fixture)
+        await capture("volume-alignment")
+        fixture.removeFromSuperview()
+        view.alpha = oldAlpha
+        host.track.alpha = 1
+        host.setNeedsLayout()
+        host.layoutIfNeeded()
         guard let slider = host.adjustableSlider else {
-            log("No adjustable system slider. Skipping live slider geometry and hit tests")
+            log("No adjustable system slider. Skipping live slider hit tests")
             return
         }
-        checkCapsule(slider)
         for fraction: CGFloat in [0.1, 0.5, 0.9] {
             for y in [host.bounds.minY + 0.5, host.bounds.midY, host.bounds.maxY - 0.5] {
                 let point = host.convert(CGPoint(x: host.bounds.width * fraction, y: y), to: window)
@@ -453,7 +491,7 @@ struct ListeningPreviewProbe: View {
                              "System volume touch area is blocked")
             }
         }
-        log("Mounted volume slider capsule and 32pt hit tests OK. Device volume changes untested")
+        log("Mounted volume 32pt hit tests OK. Device volume changes untested")
     }
 
     private func checkLyricsMenu() async {
@@ -593,14 +631,26 @@ struct ListeningPreviewProbe: View {
         log("Stage lyric hit \(String(describing: target.map { type(of: $0) }))")
         precondition(target?.isDescendant(of: lyricsView) == true || target === lyricsView)
         settings.melismaSpringEnabled = true
+        settings.melismaWordLiftEnabled = true
+        settings.melismaWordLiftHeight = 2.5
+        settings.melismaWordLiftSpeed = 1.5
         settings.melismaSpringAmount = 0.08
         settings.melismaSpringSpeed = 1.2
         try? await Task.sleep(for: .milliseconds(500))
         precondition(abs(lyricsView.configuration.effects.inactiveRowScale - 0.92) < 0.001)
         precondition(abs((lyricsView.meowXScaleSpring?.stiffness ?? 0) - 547.2) < 0.001)
+        let configured = lyricsView.configuration
+        precondition(configured.meowXWordLiftHeight == 2.5 && configured.meowXWordLiftSpeed == 1.5)
+        precondition(configured.meowXWordOffset(elapsed: -0.1, duration: 1) == 0)
+        precondition(abs((configured.meowXWordOffset(elapsed: 0.7, duration: 1) ?? 0) + 2.5) < 0.001)
+        let mid = configured.meowXWordOffset(elapsed: 0.3, duration: 1) ?? 0
+        precondition(mid < 0 && mid > -2.5)
         settings.melismaSpringEnabled = false
+        settings.melismaWordLiftEnabled = false
         try? await Task.sleep(for: .milliseconds(500))
         precondition(lyricsView.meowXScaleSpring == nil && lyricsView.configuration.effects.inactiveRowScale == 0.98)
+        precondition(lyricsView.configuration.meowXWordOffset(elapsed: 0.7, duration: 1) == nil)
+        log("Word lift OK: onset, rise, height, speed and restoration")
         log("Melisma live opt-in and restore to original 98 percent OK")
         screen = 11
         await capture("melisma-player")
@@ -616,6 +666,11 @@ struct ListeningPreviewProbe: View {
         await capture("melisma-entry")
         screen = 18
         await capture("melisma-default")
+        settings.melismaWordLiftEnabled = true
+        settings.lyricsPseudoWordByWord = true
+        await capture("melisma-word-lift")
+        settings.resetMelismaWordLift()
+        settings.lyricsPseudoWordByWord = false
         settings.melismaSpringEnabled = true
         await capture("melisma-custom")
         settings.resetMelismaSpring()
@@ -693,6 +748,55 @@ struct ListeningPreviewProbe: View {
             checkTransition(1, at: 8.4, label: words ? "word replay" : "line replay")
         }
         log("Lyric spring OK for line and word timing, resync, replay and reduced motion")
+    }
+
+    private func checkWordLiftPreferences() {
+        let name = UUID().uuidString
+        let scratch = UserDefaults(suiteName: name)!
+        defer { scratch.removePersistentDomain(forName: name) }
+        let prefs = AppSettings(defaults: scratch)
+        precondition(!prefs.melismaWordLiftEnabled && !prefs.lyricsPseudoWordByWord)
+        prefs.melismaWordLiftEnabled = true
+        prefs.melismaWordLiftHeight = 3.5
+        prefs.melismaWordLiftSpeed = 1.5
+        prefs.lyricsPseudoWordByWord = true
+        let restored = AppSettings(defaults: scratch)
+        precondition(restored.melismaWordLiftEnabled && restored.melismaWordLiftHeight == 3.5)
+        precondition(restored.melismaWordLiftSpeed == 1.5 && !restored.melismaSpringEnabled)
+        restored.resetMelismaSpring()
+        precondition(restored.melismaWordLiftEnabled)
+        restored.melismaSpringEnabled = true
+        restored.resetMelismaWordLift()
+        precondition(!restored.melismaWordLiftEnabled && restored.lyricsPseudoWordByWord)
+        precondition(restored.melismaSpringEnabled && restored.melismaWordLiftHeight == 2 && restored.melismaWordLiftSpeed == 1)
+        restored.melismaWordLiftEnabled = true
+        restored.resetPlayerSettings()
+        precondition(!AppSettings(defaults: scratch).melismaWordLiftEnabled)
+
+        let english = LyricLine(time: 0, duration: 3, timingKind: .lineSynchronized,
+                                text: "You, you, it's music", translation: "翻译")
+        let chinese = LyricLine(time: 3, duration: 2, timingKind: .lineSynchronized, text: "晚风，轻轻")
+        let synced = LyricLine(time: 5, duration: 2, text: "晴天", syllables: [
+            LyricSyllable(text: "晴", startTime: 5, endTime: 5.4),
+            LyricSyllable(text: "天", startTime: 5.4, endTime: 7)
+        ])
+        let lines = [english, chinese, synced, LyricLine(time: 7, text: "未知尾声")]
+        func make(_ estimate: Bool, _ authored: Bool) -> MelismaModel.LyricsDocument {
+            MelismaModel.LyricsDocument(lines: lines, duration: 0, interludes: [],
+                                        estimateMissing: estimate, showAuthored: authored)
+        }
+        let original = make(false, true)
+        let combined = make(true, true)
+        let guessed = make(true, false)
+        precondition(!original.groups[0].main.isWordTimed && combined.groups[0].main.hasEffectiveWordTiming)
+        precondition(combined.groups[0].main.words.map(\.text) == ["You, ", "you, ", "it's ", "music"])
+        precondition(combined.groups[0].main.translations == original.groups[0].main.translations)
+        precondition(combined.groups[1].main.words.count == 4 && combined.groups[1].main.text == chinese.text)
+        precondition(combined.groups[1].main.words.last?.range.end == 5)
+        precondition(combined.groups[2].main.words == original.groups[2].main.words)
+        precondition(!combined.groups[3].main.isWordTimed && !guessed.groups[2].main.isWordTimed)
+        precondition(guessed.groups[0].main.words == combined.groups[0].main.words)
+        log("Fallback word timing OK: independent preferences, CJK, English, real timing and open end")
     }
 
     private func checkLyricTimeline() {

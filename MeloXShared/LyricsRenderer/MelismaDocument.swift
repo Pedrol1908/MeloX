@@ -2,7 +2,8 @@ import Foundation
 import MelismaModel
 
 extension LyricsDocument {
-    init(lines: [LyricLine], duration: TimeInterval, interludes: [LyricInterlude]) {
+    init(lines: [LyricLine], duration: TimeInterval, interludes: [LyricInterlude],
+         estimateMissing: Bool = false, showAuthored: Bool = true) {
         // LRC durations often extend to the next line. Only shorten a row if
         // the host detected an actual gap. Keep authored word ends intact.
         let gapStarts = Dictionary(
@@ -26,9 +27,17 @@ extension LyricsDocument {
                     estimated = true
                 }
                 let range = LyricRange(lyric.time, end.map { max(lyric.time + 0.01, $0, wordEnd ?? 0) })
-                let words = lyric.syllables.enumerated().map { i, word in
+                var words = lyric.syllables.enumerated().map { i, word in
                     LyricWord(sourceID: String(i), text: word.text, range: LyricRange(word.startTime, word.endTime))
                 }
+                #if os(iOS)
+                if words.isEmpty, estimateMissing, !background, let end {
+                    let cutoff = next.map { $0.time > lyric.time ? min(end, $0.time) : end } ?? end
+                    words = estimatedMelismaWords(text: lyric.text, start: lyric.time, end: cutoff)
+                } else if !showAuthored {
+                    words = []
+                }
+                #endif
                 return MelismaModel.LyricLine(
                     sourceID: background ? "\(index)-bg" : String(index),
                     range: range,
@@ -49,7 +58,51 @@ extension LyricsDocument {
         self.init(
             groups: groups,
             mediaDuration: duration.isFinite && duration > 0 ? duration : nil,
-            declaredTimingMode: lines.contains(where: \.isSyllableSynced) ? .word : .line
+            declaredTimingMode: groups.contains { $0.main.isWordTimed } ? .word : .line
         )
     }
 }
+
+#if os(iOS)
+/// Estimate presentation timing only. Never write back to the source, cache,
+/// or clock used for a real YRC/TTML line.
+private func estimatedMelismaWords(text: String, start: Double, end: Double) -> [LyricWord] {
+    guard start.isFinite, end.isFinite, end > start else { return [] }
+    var tokens: [String] = []
+    var current = ""
+    var hasInk = false
+    var boundary = false
+    for ch in text {
+        let code = ch.unicodeScalars.first?.value ?? 0
+        let cjk = (0x2E80...0x9FFF).contains(code) || (0xAC00...0xD7AF).contains(code)
+            || (0xF900...0xFAFF).contains(code) || (0x20000...0x323AF).contains(code)
+        let ink = ch.isLetter || ch.isNumber
+        if hasInk && ink && (boundary || cjk) {
+            tokens.append(current)
+            current = ""
+            hasInk = false
+            boundary = false
+        }
+        current.append(ch)
+        if ink { hasInk = true }
+        if cjk || ch.isWhitespace { boundary = hasInk }
+    }
+    if !current.isEmpty { tokens.append(current) }
+    guard tokens.count > 1 else { return [] }
+    // Keep whitespace and punctuation attached. A Latin word lifts as one
+    // unit, a Chinese character as one, without changing the displayed text.
+    let weights = tokens.map { token in
+        let count = token.filter { $0.isLetter || $0.isNumber }.count
+        return Double(max(1, min(8, count)))
+    }
+    let total = weights.reduce(0, +)
+    var consumed = 0.0
+    var cursor = start
+    return tokens.enumerated().map { index, token in
+        let from = cursor
+        consumed += weights[index]
+        cursor = index == tokens.count - 1 ? end : start + (end - start) * consumed / total
+        return LyricWord(sourceID: "estimate-\(index)", text: token, range: LyricRange(from, cursor))
+    }
+}
+#endif

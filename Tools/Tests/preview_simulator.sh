@@ -391,7 +391,7 @@ launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/melox
 echo "$launch"
 pid=$(echo "$launch"|awk '{print $2}')
 for i in {1..480}; do
-    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud cloud-manage artwork headphones headphones-renamed headphones-beats headphones-max headphones-generic atmos-player paused atmos-lyrics scrub original lyrics-mixed atmos-settings queue playlist suggestions results dragging playlist-playing playlist-playing-b playlist-paused album-detail melisma-lyrics melisma-player melisma-background-settings melisma-lyrics-settings headphone-icon-settings headphones-remembered language-pronunciation language-hidden system-volume language-menu pronunciation-menu melisma-entry melisma-default melisma-custom; do
+    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud cloud-manage artwork headphones headphones-renamed headphones-beats headphones-max headphones-generic atmos-player paused atmos-lyrics scrub original lyrics-mixed atmos-settings queue playlist suggestions results dragging playlist-playing playlist-playing-b playlist-paused album-detail melisma-lyrics melisma-player melisma-background-settings melisma-lyrics-settings headphone-icon-settings headphones-remembered language-pronunciation language-hidden system-volume language-menu pronunciation-menu melisma-entry melisma-default melisma-custom volume-alignment melisma-word-lift melisma-estimated; do
         if [[ ! -e "$docs/$name.done" ]] && grep -qs "^Capture $name$" "$docs/report.txt"; then
             xcrun simctl io "$device" screenshot "build/probe/$name.png"
             if [[ "$name" == library || "$name" == favorites || "$name" == suggestions ]]; then
@@ -479,12 +479,16 @@ screens = ("library", "library-light", "pins", "recent", "favorites-light", "pla
            "melisma-lyrics", "melisma-player", "melisma-background-settings", "melisma-lyrics-settings",
            "headphones-max", "headphones-generic", "headphones-renamed", "headphones-beats",
            "headphone-icon-settings", "headphones-remembered", "language-pronunciation", "language-hidden",
-           "system-volume", "language-menu", "pronunciation-menu", "melisma-entry", "melisma-default", "melisma-custom")
+           "system-volume", "language-menu", "pronunciation-menu", "melisma-entry", "melisma-default", "melisma-custom",
+           "volume-alignment", "melisma-word-lift", "melisma-estimated")
+assert "Fallback word timing OK" in r
+assert "Word lift OK: onset, rise, height, speed and restoration" in r
+assert "Live pseudo timing on and off OK" in r
 assert "Melisma custom spring default off, saved values, opt-out and independent reset OK" in r
 assert "Melisma live opt-in and restore to original 98 percent OK" in r
 assert "Lyric scale original:" in r
 assert "System volume 7pt track and six transparent thumb states OK" in r
-assert "Standalone volume slider capsule geometry OK at minimum, midpoint and maximum" in r
+assert "System volume pixel checks OK: centered 7pt capsule at mute, midpoint and full volume" in r
 assert "Lyric spring OK for line and word timing, resync, replay and reduced motion" in r
 assert "Language selection committed before animator completion" in r
 assert r.count("Native language menu presented true") >= 3

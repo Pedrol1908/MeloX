@@ -64,6 +64,11 @@ final class AppSettings {
     static let melismaSpringAmountRange = 0.02...0.10
     static let defaultMelismaSpringSpeed = 1.0
     static let melismaSpringSpeedRange = 0.6...1.5
+    static let defaultMelismaWordLiftEnabled = false
+    static let defaultMelismaWordLiftHeight = 2.0
+    static let melismaWordLiftHeightRange = 0.5...4.0
+    static let defaultMelismaWordLiftSpeed = 1.0
+    static let melismaWordLiftSpeedRange = 0.6...1.6
     static let defaultLyricsFontSize = 34.0
     static let defaultLyricsFontWeight: LyricsFontWeight = .heavy
     static let defaultLyricsCurrentLineScale = 1.02
@@ -192,6 +197,9 @@ final class AppSettings {
         static let melismaSpringEnabled = "lyrics.melisma.spring.enabled"
         static let melismaSpringAmount = "lyrics.melisma.spring.amount"
         static let melismaSpringSpeed = "lyrics.melisma.spring.speed"
+        static let melismaWordLiftEnabled = "lyrics.melisma.lift.enabled"
+        static let melismaWordLiftHeight = "lyrics.melisma.lift.height"
+        static let melismaWordLiftSpeed = "lyrics.melisma.lift.speed"
         static let lyricsStyle = "lyricsStyle"
         static let appleMusicLyricsInterfaceAutoHideDelay =
             "appleMusicLyricsInterfaceAutoHideDelay"
@@ -719,6 +727,18 @@ final class AppSettings {
 
     var melismaSpringSpeed: Double {
         didSet { defaults.set(melismaSpringSpeed, forKey: Key.melismaSpringSpeed) }
+    }
+
+    var melismaWordLiftEnabled: Bool {
+        didSet { defaults.set(melismaWordLiftEnabled, forKey: Key.melismaWordLiftEnabled) }
+    }
+
+    var melismaWordLiftHeight: Double {
+        didSet { defaults.set(melismaWordLiftHeight, forKey: Key.melismaWordLiftHeight) }
+    }
+
+    var melismaWordLiftSpeed: Double {
+        didSet { defaults.set(melismaWordLiftSpeed, forKey: Key.melismaWordLiftSpeed) }
     }
 
     private var savedLyricsStyle: LyricsStyle {
@@ -1446,17 +1466,27 @@ final class AppSettings {
         usesMelismaPresentation = defaults.bool(forKey: Key.usesMelismaPresentation)
         melismaSpringEnabled = defaults.object(forKey: Key.melismaSpringEnabled) as? Bool
             ?? Self.defaultMelismaSpringEnabled
-        func springValue(_ key: String, range: ClosedRange<Double>, fallback: Double) -> Double {
+        func melismaValue(_ key: String, range: ClosedRange<Double>, fallback: Double) -> Double {
             guard let value = defaults.object(forKey: key) as? Double, value.isFinite else { return fallback }
             return min(max(value, range.lowerBound), range.upperBound)
         }
-        melismaSpringAmount = springValue(
+        melismaSpringAmount = melismaValue(
             Key.melismaSpringAmount, range: Self.melismaSpringAmountRange,
             fallback: Self.defaultMelismaSpringAmount
         )
-        melismaSpringSpeed = springValue(
+        melismaSpringSpeed = melismaValue(
             Key.melismaSpringSpeed, range: Self.melismaSpringSpeedRange,
             fallback: Self.defaultMelismaSpringSpeed
+        )
+        melismaWordLiftEnabled = defaults.object(forKey: Key.melismaWordLiftEnabled) as? Bool
+            ?? Self.defaultMelismaWordLiftEnabled
+        melismaWordLiftHeight = melismaValue(
+            Key.melismaWordLiftHeight, range: Self.melismaWordLiftHeightRange,
+            fallback: Self.defaultMelismaWordLiftHeight
+        )
+        melismaWordLiftSpeed = melismaValue(
+            Key.melismaWordLiftSpeed, range: Self.melismaWordLiftSpeedRange,
+            fallback: Self.defaultMelismaWordLiftSpeed
         )
         let storedLyricsStyle = defaults.string(forKey: Key.lyricsStyle) ?? ""
         switch storedLyricsStyle {
@@ -1884,6 +1914,12 @@ final class AppSettings {
         melismaSpringSpeed = Self.defaultMelismaSpringSpeed
     }
 
+    func resetMelismaWordLift() {
+        melismaWordLiftEnabled = Self.defaultMelismaWordLiftEnabled
+        melismaWordLiftHeight = Self.defaultMelismaWordLiftHeight
+        melismaWordLiftSpeed = Self.defaultMelismaWordLiftSpeed
+    }
+
     func resetPlayerSettings() {
         systemFavoriteCommandEnabled = Self.defaultSystemFavoriteCommandEnabled
         lockScreenFullScreenArtworkEnabled =
@@ -1943,6 +1979,7 @@ final class AppSettings {
         usesMelismaRenderer = true
         usesMelismaPresentation = false
         resetMelismaSpring()
+        resetMelismaWordLift()
         lyricsStyle = .appleMusic
         lyricsInterlude.reset()
         appleMusicLyricsInterfaceAutoHideDelay =
