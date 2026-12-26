@@ -34,36 +34,60 @@ final class PlayerDragUITests: XCTestCase {
     }
 
     func testPlaylistSearchCollapsesWhileScrolling() throws {
+        try checkScrolling(page: "playlist", firstID: 83)
+    }
+
+    func testFavoritesSearchCollapsesWhileScrolling() throws {
+        try checkScrolling(page: "favorites", firstID: 2_500_000_000)
+    }
+
+    private func checkScrolling(page: String, firstID: Int) throws {
         continueAfterFailure = false
         let bundle = try XCTUnwrap(ProcessInfo.processInfo.environment["MELOX_PREVIEW_BUNDLE_ID"])
         let app = XCUIApplication(bundleIdentifier: bundle)
         app.launchEnvironment["MELOX_UI_PREVIEW"] = "1"
-        app.launchEnvironment["MELOX_PLAYLIST_UI"] = "1"
+        app.launchEnvironment["MELOX_PLAYLIST_UI"] = page
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launch()
-
-        let song = app.buttons["collection-track-83"].firstMatch
-        XCTAssertTrue(song.waitForExistence(timeout: 25))
+        let song = app.buttons["collection-track-\(firstID)"].firstMatch
+        let expanded = app.buttons["mini-player-expanded"].firstMatch
+        let inline = app.buttons["mini-player-inline"].firstMatch
         let search = app.searchFields.firstMatch
+        XCTAssertTrue(song.waitForExistence(timeout: 25))
+        Thread.sleep(forTimeInterval: 0.8)
+        capture("\(page)-search-initial")
+        XCTAssertTrue(expanded.waitForExistence(timeout: 5) && expanded.isHittable)
+
         func revealSearch() {
-            for _ in 0..<2 {
-                if search.exists && search.isHittable { return }
+            for _ in 0..<8 {
+                if search.exists && search.isHittable { break }
                 app.swipeDown()
                 Thread.sleep(forTimeInterval: 0.8)
             }
-            XCTAssertTrue(search.exists && search.isHittable, "Pulling down at the top should reveal search")
+            XCTAssertTrue(search.exists && search.isHittable, "Search should reappear at the top")
+            XCTAssertFalse(app.keyboards.firstMatch.exists, "Scrolling should not start editing")
         }
 
         revealSearch()
-        capture("playlist-search-visible")
+        capture("\(page)-search-visible")
         let startingY = song.frame.midY
         app.swipeUp()
-        Thread.sleep(forTimeInterval: 0.8)
-        capture("playlist-search-collapsed")
-        XCTAssertLessThan(song.frame.midY, startingY - 44, "The playlist did not scroll")
+        Thread.sleep(forTimeInterval: 0.9)
+        capture("\(page)-search-collapsed")
+        XCTAssertTrue(!song.exists || song.frame.midY < startingY - 44, "The list did not scroll")
         XCTAssertFalse(search.exists && search.isHittable, "Search remained pinned above the tracks")
+        XCTAssertTrue(inline.waitForExistence(timeout: 5) && inline.isHittable, "Player did not minimize with the tab bar")
+
+        // Reverse direction briefly, staying well away from the top of the long list.
+        let finger = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.36))
+        finger.press(forDuration: 0.05, thenDragTo: finger.withOffset(CGVector(dx: 0, dy: 100)),
+                     withVelocity: .slow, thenHoldForDuration: 0.3)
+        capture("\(page)-search-middle")
+        XCTAssertFalse(search.exists && search.isHittable, "Reversing in the middle revealed search")
         revealSearch()
-        capture("playlist-search-restored")
+        capture("\(page)-search-restored")
+        XCTAssertTrue(expanded.waitForExistence(timeout: 5) && expanded.isHittable)
+        XCTAssertTrue(song.exists && song.isHittable)
     }
 
     private func drag(_ track: XCUIElement, from start: CGFloat, to end: CGFloat, vertical: CGFloat, name: String) {

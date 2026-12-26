@@ -165,7 +165,7 @@ struct SearchView: View {
                                 systemImage: library.contains(song: song) ? "heart.slash" : "heart"
                             )
                         }
-                        .tint(.pink)
+                        .tint(.accentColor)
                     }
                 }
             case .albums:

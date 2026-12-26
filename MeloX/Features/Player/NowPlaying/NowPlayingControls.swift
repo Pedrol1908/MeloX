@@ -501,7 +501,7 @@ struct NowPlayingTransportControls: View {
                 Button(action: player.toggleShuffle) {
                     Image(systemName: "shuffle")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(player.isShuffled ? .red : .white.opacity(0.58))
+                        .foregroundStyle(player.isShuffled ? Color.accentColor : .white.opacity(0.58))
                         .frame(width: 44, height: 44)
                         .contentShape(.circle)
                 }
@@ -539,7 +539,7 @@ struct NowPlayingTransportControls: View {
                 Button(action: player.cycleRepeatMode) {
                     Image(systemName: player.repeatMode.systemImage)
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(player.repeatMode == .off ? .white.opacity(0.58) : .red)
+                        .foregroundStyle(player.repeatMode == .off ? .white.opacity(0.58) : Color.accentColor)
                         .frame(width: 44, height: 44)
                         .contentShape(.circle)
                 }
@@ -664,7 +664,7 @@ struct AudioRoutePicker: UIViewRepresentable {
     func updateUIView(_ picker: AVRoutePickerView, context: Context) {
         // Keep the real route picker in charge of taps and accessibility.
         picker.tintColor = usesDeviceIcon ? .clear : .white
-        picker.activeTintColor = usesDeviceIcon ? .clear : .systemPink
+        picker.activeTintColor = usesDeviceIcon ? .clear : .systemBlue
     }
 }
 

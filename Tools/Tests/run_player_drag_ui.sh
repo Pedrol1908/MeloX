@@ -26,3 +26,4 @@ if [[ "$status" != 0 ]]; then
 fi
 grep -q "testDiagonalSeekKeepsPlayerPresented.*passed" build/probe/player-drag.log
 grep -q "testPlaylistSearchCollapsesWhileScrolling.*passed" build/probe/player-drag.log
+grep -q "testFavoritesSearchCollapsesWhileScrolling.*passed" build/probe/player-drag.log

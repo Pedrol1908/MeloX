@@ -92,7 +92,7 @@ struct ListenTogetherView: View {
             VStack(spacing: 14) {
                 Image(systemName: "person.2.wave.2")
                     .font(.system(size: 44))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.accentColor)
                     .accessibilityHidden(true)
 
                 Text("ui.listen_together.welcome.title")

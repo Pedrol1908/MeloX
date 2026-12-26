@@ -33,7 +33,7 @@ struct TrackRowView: View {
             VStack(alignment: .leading, spacing: 3) {
                 song.markedTitle
                     .font(.body.weight(.medium))
-                    .foregroundStyle(player.currentSong?.id == song.id ? Color.red : Color.primary)
+                    .foregroundStyle(player.currentSong?.id == song.id ? Color.accentColor : Color.primary)
                     .lineLimit(1)
                 Text(subtitleText)
                     .font(.subheadline)

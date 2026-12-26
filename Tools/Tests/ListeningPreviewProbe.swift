@@ -72,8 +72,19 @@ struct ListeningPreviewProbe: View {
     }
 
     private func run() async {
-        if ProcessInfo.processInfo.environment["MELOX_PLAYLIST_UI"] == "1" {
-            screen = 14
+        if let page = ProcessInfo.processInfo.environment["MELOX_PLAYLIST_UI"] {
+            await player.restore()
+            library.installPreviewLibrary()
+            settings.opensLibraryOverview = true
+            if page == "favorites" {
+                let rows = Self.longFavorites(library.favoriteSongs)
+                try! library.restorePreviewFavorites(rows, ids: rows.map(\.id), artwork: nil)
+                screen = 6
+            } else {
+                screen = 5
+                try? await Task.sleep(for: .milliseconds(800))
+                NotificationCenter.default.post(name: .init("MeloXPreviewNavigation"), object: "scrollPlaylist")
+            }
             return
         }
         if ProcessInfo.processInfo.environment["MELOX_DRAG_UI"] == "1" {
@@ -223,7 +234,14 @@ struct ListeningPreviewProbe: View {
     static var collectionPlaylist: Playlist {
         let sample = Song(id: 83, name: "夏日序曲", artists: [Artist(id: 900_000, name: "MeloX")],
                           album: MeloXDesignPreview.songs[0].album, durationMS: 90_000)
-        let tracks = [sample] + MeloXDesignPreview.songs
+        let fixtures = MeloXDesignPreview.songs
+        var tracks = [sample] + fixtures
+        if ProcessInfo.processInfo.environment["MELOX_PLAYLIST_UI"] == "playlist" {
+            tracks += (0..<80).map { index in
+                let row = fixtures[index % fixtures.count]
+                return Song(id: 920_000 + index, name: row.name, artists: row.artists, album: row.album)
+            }
+        }
         return Playlist(id: 910_001, name: "午后漫游", coverURLString: MeloXDesignPreview.covers[1],
                         trackCount: tracks.count, tracks: tracks, trackIDs: tracks.map { TrackReference(id: $0.id) })
     }
@@ -1304,13 +1322,16 @@ struct ListeningPreviewProbe: View {
         screen = 0
     }
 
-    private func checkFavoritesNavigation() async {
-        let fixtures = library.favoriteSongs
-        let songs: [Song] = (0..<1_942).map { i in
+    private static func longFavorites(_ fixtures: [Song]) -> [Song] {
+        (0..<1_942).map { i in
             let sample = fixtures[i % fixtures.count]
             return Song(id: 2_500_000_000 + i, name: sample.name, artists: sample.artists,
                         album: i % 9 == 0 ? nil : sample.album, durationMS: 190_000)
         }
+    }
+
+    private func checkFavoritesNavigation() async {
+        let songs = Self.longFavorites(library.favoriteSongs)
         let ids = songs.map(\.id)
         func navigate(_ destination: String) {
             NotificationCenter.default.post(name: Notification.Name("MeloXPreviewNavigation"),

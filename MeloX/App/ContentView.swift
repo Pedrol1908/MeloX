@@ -495,8 +495,8 @@ struct ContentView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .tabBarMinimizeBehavior(.never)
-        .tint(.red)
+        .tabBarMinimizeBehavior(UIDevice.current.userInterfaceIdiom == .phone ? .onScrollDown : .never)
+        .tint(.accentColor)
         .environment(\.musicUsesSidebar, usesTabletNavigation)
         .environment(\.musicNavigationNamespace, musicNavigationNamespace)
     }

@@ -2,8 +2,7 @@ import SwiftUI
 
 struct LibrarySongsView: View {
     @Binding var searchQuery: String
-    @State private var showsSearch = false
-    @FocusState private var searchFocused: Bool
+    @State private var isSearchPresented = false
 
     @Environment(LibraryStore.self) private var library
     @Environment(PlayerStore.self) private var player
@@ -20,8 +19,6 @@ struct LibrarySongsView: View {
     // A row tap replaces the queue too, but never starts a header action.
     @State private var playbackRequest: (id: UUID, fromHeader: Bool)?
     private var isPreparingPlayback: Bool { playbackRequest?.fromHeader == true }
-    @State private var searchRequestCount = 0
-    @State private var needsSearchFocus = false
     @State private var playbackErrorMessage: String?
     @State private var trackLocator = MusicCollectionTrackLocator()
     @State private var songToLocate: Int?
@@ -32,36 +29,6 @@ struct LibrarySongsView: View {
         let showsArtwork = settings.showsCollectionTrackArtwork
         ScrollViewReader { proxy in
             List {
-                if showsSearch {
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                        TextField("ui.library.search.favorite_songs", text: $searchQuery)
-                            .focused($searchFocused)
-                            .autocorrectionDisabled()
-                            .submitLabel(.search)
-                        Button {
-                            searchQuery = ""
-                            searchFocused = false
-                            showsSearch = false
-                        } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("ui.common.cancel")
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 44)
-                    .background(.thinMaterial, in: Capsule())
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    .id("favorite-search")
-                    .onAppear {
-                        if needsSearchFocus {
-                            searchFocused = true
-                            needsSearchFocus = false
-                        }
-                    }
-                }
                 if !songs.isEmpty {
                     if isSearching {
                         searchPlaybackButtons
@@ -107,18 +74,6 @@ struct LibrarySongsView: View {
             }
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.interactively)
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentOffset.y + geometry.contentInsets.top < -36
-            } action: { _, pulled in
-                if pulled, !showsSearch {
-                    needsSearchFocus = true
-                    showsSearch = true
-                }
-            }
-            .onChange(of: searchRequestCount) { _, _ in
-                proxy.scrollTo("favorite-search", anchor: .top)
-                searchFocused = true
-            }
             .libraryLoad(id: songToLocate) { songID in
                 await locateSong(songID)
             }
@@ -127,6 +82,14 @@ struct LibrarySongsView: View {
             }
         }
         .listStyle(.plain)
+        // The drawer follows the list. Only the explicit menu action requests keyboard focus.
+        .searchable(
+            text: $searchQuery,
+            isPresented: $isSearchPresented,
+            placement: .navigationBarDrawer(displayMode: .automatic),
+            prompt: Text("ui.library.search.favorite_songs")
+        )
+        .autocorrectionDisabled()
         .background { artworkBackground }
         .foregroundStyle(.primary)
         .environment(\.colorScheme, palette.colorScheme)
@@ -146,9 +109,7 @@ struct LibrarySongsView: View {
                 }
                 Menu {
                     Button("ui.library.search.favorite_songs", systemImage: "magnifyingglass") {
-                        needsSearchFocus = true
-                        showsSearch = true
-                        searchRequestCount += 1
+                        isSearchPresented = true
                     }
                     Button("ui.favorites.cover.title", systemImage: "photo.on.rectangle") {
                         showsCoverSettings = true

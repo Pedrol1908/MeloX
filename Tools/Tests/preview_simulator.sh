@@ -141,6 +141,7 @@ replace("MeloX/App/ContentView.swift", "            .onChange(of: selectedTab) {
                 case "favorites": selectedTab = .librarySongs
                 case "library": selectedTab = .library
                 case "playerDrag": presentPlayer(page: .artwork)
+                case "scrollPlaylist": navigate(to: .playlist(PlaylistRouteContext(ListeningPreviewProbe.collectionPlaylist)))
                 case "playlists": navigationPaths[.library, default: NavigationPath()].append(LibraryPage.playlists)
                 case "push": navigationPaths[.library, default: NavigationPath()].append(FavoritePlaylistRoute())
                 case "pop": navigationPaths[.library] = NavigationPath()
@@ -476,6 +477,7 @@ for name in ["system-volume", "volume-alignment", "volume-pressed"] {
 }
 // Sample the selected tab itself. Colored album artwork elsewhere is irrelevant.
 for (file, center) in [("favorites", 0.32), ("favorites-collage", 0.32),
+                       ("favorites-light", 0.32), ("library-light", 0.50),
                        ("favorites-nested", 0.50), ("library", 0.50), ("cloud", 0.68)] {
     let data = try Data(contentsOf: URL(fileURLWithPath: "build/probe/\(file).png"))
     let shot = NSBitmapImageRep(data: data)!.cgImage!
@@ -486,13 +488,13 @@ for (file, center) in [("favorites", 0.32), ("favorites-collage", 0.32),
     for x in stride(from: 0, to: crop.pixelsWide, by: 3) {
         for y in stride(from: 0, to: crop.pixelsHigh, by: 3) {
             guard let c = crop.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-            if c.redComponent > 0.80 && c.greenComponent < 0.52 && c.blueComponent < 0.61 {
+            if c.blueComponent > 0.80 && c.greenComponent < 0.72 && c.redComponent < 0.38 {
                 accent += 1
             }
         }
     }
-    print("Red tab samples", file, accent)
-    precondition(accent > 35, "Expected red selected tab in \(file)")
+    print("Blue tab samples", file, accent)
+    precondition(accent > 35, "Expected blue selected tab in \(file)")
 }
 SWIFT
 python3 - <<'PY'

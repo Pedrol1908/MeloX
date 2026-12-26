@@ -50,6 +50,7 @@ struct MiniPlayerView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(verbatim: song.accessibleName))
                 .accessibilityValue(Text(verbatim: song.artistText))
+                .accessibilityIdentifier(isInline ? "mini-player-inline" : "mini-player-expanded")
 
                 Button {
                     player.togglePlayback()

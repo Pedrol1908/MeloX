@@ -56,11 +56,11 @@ struct SearchTabConfiguration: ViewModifier {
                             search.submit(suggestion)
                         } label: {
                             Label {
-                                Text(verbatim: suggestion).foregroundStyle(.red)
+                                Text(verbatim: suggestion).foregroundStyle(Color.accentColor)
                             } icon: {
                                 Image(systemName: "magnifyingglass")
                                     .symbolRenderingMode(.monochrome)
-                                    .foregroundStyle(.red)
+                                    .foregroundStyle(Color.accentColor)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(.rect)

@@ -209,7 +209,7 @@ struct SongRecognitionView: View {
                             : "heart"
                 )
             }
-            .tint(.pink)
+            .tint(.accentColor)
         }
         .accessibilityHint("ui.recognition.play_from_match_hint")
     }

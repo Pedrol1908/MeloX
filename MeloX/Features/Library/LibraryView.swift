@@ -78,6 +78,7 @@ struct LibraryView: View {
         .librarySearchable(
             text: $searchQuery,
             prompt: searchPrompt,
+            collapsesOnScroll: section == .playlists,
             isEnabled: canSearchCurrentPage && !showsFavoritesHeader
         )
         .onAppear {
@@ -234,12 +235,13 @@ private extension View {
     func librarySearchable(
         text: Binding<String>,
         prompt: String,
+        collapsesOnScroll: Bool,
         isEnabled: Bool
     ) -> some View {
         if isEnabled {
             searchable(
                 text: text,
-                placement: .navigationBarDrawer(displayMode: .always),
+                placement: .navigationBarDrawer(displayMode: collapsesOnScroll ? .automatic : .always),
                 prompt: Text(prompt)
             )
         } else {

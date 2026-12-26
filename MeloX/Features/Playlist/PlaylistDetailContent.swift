@@ -554,7 +554,7 @@ struct MusicCollectionActionBar<Trailing: View>: View {
     }
 
     private var primaryActionBackground: Color {
-        if detailMetrics.usesAdaptiveHeader { return .red }
+        if detailMetrics.usesAdaptiveHeader { return .accentColor }
         return colorScheme == .dark ? .white : .black
     }
 

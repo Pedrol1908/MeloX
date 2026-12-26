@@ -109,7 +109,7 @@ struct CloudMusicView: View {
             if let quota = cloud.quotaDescription {
                 Text(quota).font(.subheadline.weight(.medium))
                 ProgressView(value: min(1, max(0, Double(cloud.usedSize) / Double(cloud.maxSize))))
-                    .tint(.red)
+                    .tint(.accentColor)
                     .accessibilityLabel(Text(quota))
             }
             HStack {
@@ -140,7 +140,7 @@ struct CloudMusicView: View {
                   systemImage: shuffled ? "shuffle" : "play.fill")
                 .font(.body.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .background(Color.red.opacity(0.14), in: .rect(cornerRadius: 12))
+                .background(Color.accentColor.opacity(0.14), in: .rect(cornerRadius: 12))
         }
         .buttonStyle(.borderless)
     }

@@ -39,14 +39,14 @@ struct LyricsLiveActivityWidget: Widget {
             } minimal: {
                 artwork(context.state, size: 24)
             }
-            .keylineTint(.red)
+            .keylineTint(.blue)
         }
     }
 
     private var activitySymbol: some View {
         Image(systemName: "music.note")
             .symbolVariant(.circle.fill)
-            .foregroundStyle(.white, .red)
+            .foregroundStyle(.white, .blue)
     }
 
     private func lockScreenContent(
@@ -89,7 +89,7 @@ struct LyricsLiveActivityWidget: Widget {
 
                 if state.presentation.showsProgress {
                     playbackProgress(state)
-                        .tint(.red)
+                        .tint(.blue)
                 }
             }
         }
@@ -125,7 +125,7 @@ struct LyricsLiveActivityWidget: Widget {
                 if state.presentation.showsProgress {
                     playbackProgress(state)
                         .frame(width: 76)
-                        .tint(.red)
+                        .tint(.blue)
                 }
             }
         }

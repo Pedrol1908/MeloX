@@ -103,7 +103,7 @@ struct MeloXApp: App {
                 .environment(releaseNotes)
                 .environment(\.effectiveLyricsRefreshRate, effectiveLyricsRefreshRate)
                 .environment(\.locale, settings.appLanguage.locale)
-                .tint(.red)
+                .tint(.accentColor)
                 .preferredColorScheme(
                     settings.appearance.preferredColorScheme
                 )
