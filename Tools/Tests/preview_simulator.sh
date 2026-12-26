@@ -425,6 +425,8 @@ if [[ "${MELOX_SEEK_PREVIEW_ONLY:-false}" == true ]]; then
     bash Tools/Tests/run_player_drag_ui.sh "$device" "$bundle"
     exit
 fi
+# Keep the scrolling evidence even if a subsequent screenshot check fails.
+bash Tools/Tests/run_player_drag_ui.sh "$device" "$bundle"
 # The custom cover fixture is a bright red logo with a white note. Saving
 # its file alone does not prove the header has replaced its placeholder.
 swift - <<'SWIFT'
@@ -488,13 +490,16 @@ for (file, center) in [("favorites", 0.32), ("favorites-collage", 0.32),
     for x in stride(from: 0, to: crop.pixelsWide, by: 3) {
         for y in stride(from: 0, to: crop.pixelsHigh, by: 3) {
             guard let c = crop.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-            if c.blueComponent > 0.80 && c.greenComponent < 0.72 && c.redComponent < 0.38 {
+            // Glass adapts system blue to the artwork and appearance. Check that blue
+            // dominates both other components, including the lighter dark-mode tint.
+            if c.blueComponent > 0.80 && c.blueComponent - c.redComponent > 0.45
+                && c.blueComponent - c.greenComponent > 0.12 {
                 accent += 1
             }
         }
     }
     print("Blue tab samples", file, accent)
-    precondition(accent > 35, "Expected blue selected tab in \(file)")
+    precondition(accent > 100, "Expected blue selected tab in \(file), got \(accent) samples")
 }
 SWIFT
 python3 - <<'PY'
@@ -583,4 +588,3 @@ assert "Suggestions 午后\n" in r
 assert "Searches before selection 0\n" in r
 assert re.search(r"^Searches 午后漫游$", r, re.M)
 PY
-bash Tools/Tests/run_player_drag_ui.sh "$device" "$bundle"
