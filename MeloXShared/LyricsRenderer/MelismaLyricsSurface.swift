@@ -126,6 +126,9 @@ struct MelismaLyricsSurface {
         }
         config.motion.springDuration = 0.50
         config.motion.springBounce = 0.34
+        // Both the stand-alone Metal surface and the combined stage start
+        // unfocused lines at 94%. The active font size stays unchanged.
+        config.effects.inactiveRowScale = reduceMotion ? 1 : 0.94
         config.appearance.contentOpacity = 0.88
         config.appearance.inactiveRowOpacity = profile == nil ? 0.90 : 0.80
         config.effects.blurTransition = 0.40

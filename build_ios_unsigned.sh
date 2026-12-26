@@ -11,7 +11,7 @@ APP_NAME="MeloX"
 DERIVED_DATA="$BUILD/DerivedData-iOS"
 STAGING="$BUILD/IPA"
 if [[ "$BUILD_VARIANT" == "dev2" ]]; then
-  DEV2_VERSION="2.3.8"
+  DEV2_VERSION="2.3.9"
   IPA_PATH="$BUILD/MeowX-$DEV2_VERSION-with-Watch-unsigned.ipa"
   NO_WATCH_IPA_PATH="$BUILD/MeowX-$DEV2_VERSION-iPhone-unsigned.ipa"
 else
@@ -104,6 +104,13 @@ esac
 
 echo "========== Build iOS Release / 构建 iOS Release（${BUILD_VARIANT}）=========="
 
+if [[ "$BUILD_VARIANT" == "dev2" ]]; then
+  xcodebuild -resolvePackageDependencies -project "$PROJECT" -scheme "$SCHEME" \
+    -derivedDataPath "$DERIVED_DATA" -clonedSourcePackagesDirPath "$DERIVED_DATA/SourcePackages"
+  python3 "$ROOT/Tools/Build/prepare_lyric_spring.py" "$DERIVED_DATA"
+  XCODE_OPTIONS+=(-clonedSourcePackagesDirPath "$DERIVED_DATA/SourcePackages" -disableAutomaticPackageResolution)
+fi
+
 xcodebuild clean build \
   -project "$PROJECT" \
   -scheme "$SCHEME" \
@@ -119,6 +126,10 @@ xcodebuild clean build \
   DEVELOPMENT_TEAM="" \
   PROVISIONING_PROFILE="" \
   PROVISIONING_PROFILE_SPECIFIER=""
+
+if [[ "$BUILD_VARIANT" == "dev2" ]]; then
+  python3 "$ROOT/Tools/Build/prepare_lyric_spring.py" "$DERIVED_DATA" --verify
+fi
 
 APP_PATH="$(find "$DERIVED_DATA/Build/Products/Release-iphoneos" -maxdepth 2 -name "$APP_NAME.app" -type d -print -quit)"
 
