@@ -72,6 +72,10 @@ struct ListeningPreviewProbe: View {
     }
 
     private func run() async {
+        if ProcessInfo.processInfo.environment["MELOX_PLAYLIST_UI"] == "1" {
+            screen = 14
+            return
+        }
         if ProcessInfo.processInfo.environment["MELOX_DRAG_UI"] == "1" {
             await presentDragFixture()
             return

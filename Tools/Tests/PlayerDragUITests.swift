@@ -33,6 +33,39 @@ final class PlayerDragUITests: XCTestCase {
         try assertPosition(track, near: 0.35)
     }
 
+    func testPlaylistSearchCollapsesWhileScrolling() throws {
+        continueAfterFailure = false
+        let bundle = try XCTUnwrap(ProcessInfo.processInfo.environment["MELOX_PREVIEW_BUNDLE_ID"])
+        let app = XCUIApplication(bundleIdentifier: bundle)
+        app.launchEnvironment["MELOX_UI_PREVIEW"] = "1"
+        app.launchEnvironment["MELOX_PLAYLIST_UI"] = "1"
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
+
+        let song = app.buttons["collection-track-83"].firstMatch
+        XCTAssertTrue(song.waitForExistence(timeout: 25))
+        let search = app.searchFields.firstMatch
+        func revealSearch() {
+            for _ in 0..<2 {
+                if search.exists && search.isHittable { return }
+                app.swipeDown()
+                Thread.sleep(forTimeInterval: 0.8)
+            }
+            XCTAssertTrue(search.exists && search.isHittable, "Pulling down at the top should reveal search")
+        }
+
+        revealSearch()
+        capture("playlist-search-visible")
+        let startingY = song.frame.midY
+        app.swipeUp()
+        Thread.sleep(forTimeInterval: 0.8)
+        capture("playlist-search-collapsed")
+        XCTAssertLessThan(song.frame.midY, startingY - 44, "The playlist did not scroll")
+        XCTAssertFalse(search.exists && search.isHittable, "Search remained pinned above the tracks")
+        revealSearch()
+        capture("playlist-search-restored")
+    }
+
     private func drag(_ track: XCUIElement, from start: CGFloat, to end: CGFloat, vertical: CGFloat, name: String) {
         let original = track.frame
         XCTAssertGreaterThan(original.width, 150)
