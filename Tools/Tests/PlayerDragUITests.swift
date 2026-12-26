@@ -1,0 +1,74 @@
+import XCTest
+
+@MainActor
+final class PlayerDragUITests: XCTestCase {
+    func testDiagonalSeekKeepsPlayerPresented() throws {
+        continueAfterFailure = false
+        let bundle = try XCTUnwrap(ProcessInfo.processInfo.environment["MELOX_PREVIEW_BUNDLE_ID"])
+        let app = XCUIApplication(bundleIdentifier: bundle)
+        app.launchEnvironment["MELOX_UI_PREVIEW"] = "1"
+        app.launchEnvironment["MELOX_DRAG_UI"] = "1"
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
+
+        let track = app.descendants(matching: .any)["MeowX.seek"].firstMatch
+        XCTAssertTrue(track.waitForExistence(timeout: 25), "The full-screen player did not open")
+        XCTAssertTrue(track.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        // Let the zoom transition settle before measuring the track's screen position.
+        Thread.sleep(forTimeInterval: 0.8)
+        try assertPosition(track, near: 0)
+        capture("seek-start")
+
+        drag(track, from: 0.20, to: 0.75, vertical: 30, name: "seek-forward")
+        try assertPosition(track, near: 0.75)
+        drag(track, from: 0.75, to: 0.35, vertical: -30, name: "seek-backward")
+        try assertPosition(track, near: 0.35)
+
+        let volume = app.descendants(matching: .any)["MeowX.volume"].firstMatch
+        XCTAssertTrue(volume.exists && volume.isHittable)
+        try assertVolume(volume, percent: 50)
+        drag(volume, from: 0.5, to: 0.25, vertical: 30, name: "volume-quarter")
+        try assertVolume(volume, percent: 25)
+        XCTAssertTrue(track.exists && track.isHittable)
+        try assertPosition(track, near: 0.35)
+    }
+
+    private func drag(_ track: XCUIElement, from start: CGFloat, to end: CGFloat, vertical: CGFloat, name: String) {
+        let original = track.frame
+        XCTAssertGreaterThan(original.width, 150)
+        let finger = track.coordinate(withNormalizedOffset: CGVector(dx: start, dy: 0.5))
+        let destination = finger.withOffset(CGVector(dx: original.width * (end - start), dy: vertical))
+        finger.press(forDuration: 0.05, thenDragTo: destination)
+        // Check the committed values after release and verify the cover remains open.
+        Thread.sleep(forTimeInterval: 0.6)
+        capture(name)
+        XCTAssertTrue(track.exists && track.isHittable, "A drag dismissed the player")
+        XCTAssertEqual(track.frame.midY, original.midY, accuracy: 2)
+        XCTAssertEqual(track.frame.width, original.width, accuracy: 2)
+    }
+
+    private func assertVolume(_ track: XCUIElement, percent: Double) throws {
+        let value = try XCTUnwrap(track.value as? String)
+        let digits = try XCTUnwrap(value.split(whereSeparator: { !$0.isNumber }).first)
+        XCTAssertEqual(try XCTUnwrap(Double(digits)), percent, accuracy: 3, value)
+        print("Measured independent volume: \(value)")
+    }
+
+    private func assertPosition(_ track: XCUIElement, near fraction: Double) throws {
+        // The paused 90-second fixture exposes elapsed and total time as m:ss in both locales.
+        let value = try XCTUnwrap(track.value as? String)
+        let fields = value.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+        XCTAssertEqual(fields.count, 4, value)
+        guard fields.count == 4 else { return }
+        XCTAssertEqual(60 * fields[2] + fields[3], 90, value)
+        XCTAssertEqual(Double(60 * fields[0] + fields[1]), 90 * fraction, accuracy: 3, value)
+        print("Measured seek time at \(fraction) of track: \(value)")
+    }
+
+    private func capture(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

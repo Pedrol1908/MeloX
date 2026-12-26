@@ -72,6 +72,10 @@ struct ListeningPreviewProbe: View {
     }
 
     private func run() async {
+        if ProcessInfo.processInfo.environment["MELOX_DRAG_UI"] == "1" {
+            await presentDragFixture()
+            return
+        }
         settings.lyricsStyle = .appleMusic
         settings.usesMelismaRenderer = true
         settings.lyricsTapToSeek = true
@@ -256,6 +260,27 @@ struct ListeningPreviewProbe: View {
         await capture("album-detail")
         precondition(reached, "The decoder failed to reach the requested time")
         await checkMP3Seeking()
+    }
+
+    private func presentDragFixture() async {
+        settings.playerVolumeControlMode = .independent
+        settings.automaticallyCachesFrequentlyPlayedSongs = false
+        await player.restore()
+        player.setVolume(0.5)
+        let wav = Self.collectionPlaylist.tracks[0]
+        await player.play(wav, in: [wav])
+        for _ in 0..<100 {
+            if player.isPlaying && player.previewDecoderTime >= 0.8 { break }
+            try? await Task.sleep(for: .milliseconds(80))
+        }
+        precondition(player.currentSong?.id == wav.id && player.isPlaying && player.playbackIssue == nil)
+        player.previewManualPause()
+        library.installPreviewLibrary()
+        // Mount ContentView and its mini player before requesting the real zoom presentation.
+        screen = 5
+        try? await Task.sleep(for: .milliseconds(800))
+        precondition(!player.isPlaying && abs(player.duration - 90) < 0.5)
+        NotificationCenter.default.post(name: .init("MeloXPreviewNavigation"), object: "playerDrag")
     }
 
     private func checkAudioSeeking() async {
@@ -474,6 +499,31 @@ struct ListeningPreviewProbe: View {
         host.track.alpha = 0
         host.addSubview(fixture)
         await capture("volume-alignment")
+        host.adjusting?.wrappedValue = true
+        try? await Task.sleep(for: .milliseconds(650))
+        precondition(abs(host.track.expansion - 1) < 0.01)
+        precondition(abs(host.track.bounds.width - host.bounds.width * 1.05) < 0.5)
+        precondition(abs(host.track.frame.midX - host.bounds.midX) < 0.5)
+        precondition(view.frame == host.bounds, "Resizing the rail must not resize the native slider")
+        fixture.frame = host.track.frame
+        fixture.expansion = host.track.expansion
+        let expanded = UIGraphicsImageRenderer(size: fixture.bounds.size, format: format)
+            .image { _ in fixture.draw(fixture.bounds) }
+        let pixels = bitmap(expanded.cgImage!)
+        withExtendedLifetime(pixels) {
+            let buffer = pixels.data!.assumingMemoryBound(to: UInt8.self)
+            func alpha(_ x: Int, _ y: Int) -> Int { Int(buffer[y * pixels.bytesPerRow + 4 * x + 3]) }
+            let mid = pixels.height / 2
+            let rows = (0..<pixels.height).filter { alpha(64, $0) > 5 }
+            precondition(rows == Array((mid - 17)..<(mid + 17)))
+            precondition(alpha(64, mid) == 255 && abs(alpha(pixels.width - 64, mid) - 61) <= 2)
+            precondition(alpha(1, mid - 16) < 5 && alpha(pixels.width - 2, mid - 16) < 5)
+        }
+        await capture("volume-pressed")
+        host.adjusting?.wrappedValue = false
+        try? await Task.sleep(for: .milliseconds(650))
+        precondition(abs(host.track.expansion) < 0.01 && abs(host.track.frame.width - host.bounds.width) < 0.5)
+        log("Volume press OK: centered 17pt, 105% width, round ends and unchanged touch area")
         fixture.removeFromSuperview()
         view.alpha = oldAlpha
         host.track.alpha = 1

@@ -204,6 +204,7 @@ struct NowPlayingView: View {
         }
         .onPreferenceChange(LyricsMenuPresentedKey.self) { languageMenuPresented = $0 }
         .onChange(of: languageMenuPresented) { registerAppleMusicControlsActivity() }
+        .interactiveDismissDisabled(isSeeking)
         .onPreferenceChange(PlaybackSeekingKey.self) { isSeeking = $0 }
         .onChange(of: isSeeking) { registerAppleMusicControlsActivity() }
         .task(id: appleMusicControlsActivityGeneration) {

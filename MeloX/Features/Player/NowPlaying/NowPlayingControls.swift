@@ -3,7 +3,99 @@ import AVKit
 import MediaPlayer
 import MelismaControls
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 import SwiftUI
+
+private enum PlayerTrackStyle {
+    static let restingHeight: CGFloat = 7
+    static let extraHeight: CGFloat = 10
+    static let extraWidth: CGFloat = 0.05
+
+    static func animation(pressed: Bool) -> Animation {
+        pressed ? .smooth(duration: 0.20) : .spring(duration: 0.30, bounce: 0.16)
+    }
+}
+
+/// The visible capsule expands independently of the touch coordinates.
+private struct PlayerTrackRail: View {
+    let fraction: CGFloat
+    let pressed: Bool
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width * (pressed ? 1 + PlayerTrackStyle.extraWidth : 1)
+            HStack(spacing: 0) {
+                Color.white.opacity(pressed ? 1 : 0.62)
+                    .frame(width: width * min(max(fraction, 0), 1))
+                Color.white.opacity(0.24)
+            }
+            .frame(width: width, height: PlayerTrackStyle.restingHeight + (pressed ? PlayerTrackStyle.extraHeight : 0))
+            .clipShape(Capsule())
+            .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Claim only touches that start on a slider, before the full-screen zoom
+/// transition decides to dismiss. Keep native UIControl tracking intact.
+private final class PlayerTrackGesture: UIGestureRecognizer {
+    private var finger: UITouch?
+
+    convenience init(owner: Any? = nil, handler: Selector? = nil) {
+        self.init(target: owner, action: handler)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        for touch in touches {
+            guard finger == nil else {
+                ignore(touch, for: event)
+                continue
+            }
+            finger = touch
+            state = .began
+        }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let finger, touches.contains(finger) { state = .changed }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let finger, touches.contains(finger) { state = .ended }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        state = .cancelled
+    }
+
+    override func reset() {
+        finger = nil
+        super.reset()
+    }
+
+    private func isParentPan(_ other: UIGestureRecognizer) -> Bool {
+        guard other is UIPanGestureRecognizer, let parent = other.view, let view else { return false }
+        return parent !== view && view.isDescendant(of: parent)
+    }
+
+    override func shouldBeRequiredToFail(by other: UIGestureRecognizer) -> Bool {
+        isParentPan(other) || super.shouldBeRequiredToFail(by: other)
+    }
+
+    override func canBePrevented(by other: UIGestureRecognizer) -> Bool {
+        !isParentPan(other) && super.canBePrevented(by: other)
+    }
+
+    override func canPrevent(_ other: UIGestureRecognizer) -> Bool {
+        if let local = other.view, let view, local.isDescendant(of: view) { return false }
+        return super.canPrevent(other)
+    }
+}
 
 struct NowPlayingProgressControl: View {
     @State private var scrub = PlaybackScrub()
@@ -24,26 +116,17 @@ struct NowPlayingProgressControl: View {
             .frame(height: 44)
             .padding(.top, -8)
             .overlay {
-                GeometryReader { proxy in
-                    let fraction = min(max(position / progressMaximum, 0), 1)
-                    HStack(spacing: 0) {
-                        Color.white.opacity(editing ? 1 : 0.60)
-                            .frame(width: proxy.size.width * fraction)
-                        Color.white.opacity(0.24)
-                    }
-                    .clipShape(Capsule())
-                }
-                .frame(height: 7)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+                PlayerTrackRail(fraction: position / progressMaximum, pressed: editing)
             }
 
             HStack {
                 Text(formatTime(position))
+                    .offset(x: editing ? -8 : 0, y: editing ? 3 : 0)
 
                 Spacer()
 
                 Text("−\(formatTime(max(progressMaximum - position, 0)))")
+                    .offset(x: editing ? 8 : 0, y: editing ? 3 : 0)
             }
             .foregroundStyle(.white.opacity(editing ? 1 : 0.44))
             .overlay {
@@ -65,7 +148,7 @@ struct NowPlayingProgressControl: View {
             .offset(y: -5)
         }
         .frame(height: NowPlayingPortraitLayout.progressHeight)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.16), value: editing)
+        .animation(reduceMotion ? nil : PlayerTrackStyle.animation(pressed: editing), value: editing)
         .preference(key: PlaybackSeekingKey.self, value: editing)
         .onChange(of: song.id) { scrub.cancel() }
         .onDisappear { scrub.cancel() }
@@ -98,6 +181,8 @@ private struct PlaybackSeekSurface: UIViewRepresentable {
     func makeUIView(context: Context) -> PlaybackSeekControl {
         let control = PlaybackSeekControl(frame: .zero)
         control.isAccessibilityElement = true
+        control.addGestureRecognizer(PlayerTrackGesture(owner: nil))
+        control.accessibilityIdentifier = "MeowX.seek"
         control.accessibilityLabel = L10n.string("ui.player.progress")
         control.accessibilityTraits = .adjustable
         return control
@@ -470,12 +555,16 @@ struct NowPlayingVolumeControl: View {
     @Environment(PlayerStore.self) private var player
     @Environment(AppSettings.self) private var settings
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var adjusting = false
+
     var body: some View {
         HStack(spacing: 12) {
             if settings.playerVolumeControlMode != .hidden {
                 Image(systemName: "speaker.fill")
                     .font(.system(size: 14, weight: .medium))
                     .frame(width: 13)
+                    .offset(x: adjusting ? -7.5 : 0)
                 volumeSlider
                     .frame(maxWidth: .infinity)
                     .frame(height: 32)
@@ -483,12 +572,17 @@ struct NowPlayingVolumeControl: View {
                 Image(systemName: "speaker.wave.3.fill")
                     .font(.system(size: 14, weight: .medium))
                     .frame(width: 23)
+                    .offset(x: adjusting ? 7.5 : 0)
             }
             if !settings.floatingLyrics.usesAirPlaySlot || player.currentSong?.isPodcastProgram == true {
                 AudioRoutePicker().frame(width: 44, height: 44)
             }
         }
-        .foregroundStyle(.white.opacity(0.62))
+        .foregroundStyle(.white.opacity(adjusting ? 1 : 0.62))
+        .animation(reduceMotion ? nil : PlayerTrackStyle.animation(pressed: adjusting), value: adjusting)
+        .preference(key: PlaybackSeekingKey.self, value: adjusting)
+        .onChange(of: settings.playerVolumeControlMode) { adjusting = false }
+        .onDisappear { adjusting = false }
     }
 
     @ViewBuilder
@@ -497,21 +591,65 @@ struct NowPlayingVolumeControl: View {
         case .hidden:
             EmptyView()
         case .independent:
-            Slider(
-                value: Binding(
-                    get: { player.volume },
-                    set: { player.setVolume($0) }
-                ),
-                in: 0...1
-            )
-            .sliderThumbVisibility(.hidden)
-            .tint(.white.opacity(0.62))
-            .accessibilityLabel("ui.player.volume")
+            IndependentVolumeSurface(player: player, adjusting: $adjusting)
+                .overlay { PlayerTrackRail(fraction: player.volume, pressed: adjusting) }
         case .system:
-            SystemVolumeSlider()
+            SystemVolumeSlider(adjusting: $adjusting, expansion: adjusting ? 1 : 0)
                 .accessibilityLabel("ui.player.system_volume")
         }
     }
+}
+
+private struct IndependentVolumeSurface: UIViewRepresentable {
+    let player: PlayerStore
+    @Binding var adjusting: Bool
+
+    func makeUIView(context: Context) -> IndependentVolumeControl {
+        let control = IndependentVolumeControl(frame: .zero)
+        control.isAccessibilityElement = true
+        control.accessibilityIdentifier = "MeowX.volume"
+        control.accessibilityLabel = L10n.string("ui.player.volume")
+        control.accessibilityTraits = .adjustable
+        control.addGestureRecognizer(PlayerTrackGesture(owner: nil))
+        return control
+    }
+
+    func updateUIView(_ control: IndependentVolumeControl, context: Context) {
+        control.player = player
+        control.adjusting = $adjusting
+        control.accessibilityValue = player.volume.formatted(.percent.precision(.fractionLength(0)))
+    }
+}
+
+private final class IndependentVolumeControl: UIControl {
+    weak var player: PlayerStore?
+    var adjusting: Binding<Bool>?
+
+    override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        guard continueTracking(touch, with: event) else { return false }
+        adjusting?.wrappedValue = true
+        return true
+    }
+
+    override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        guard let player, bounds.width > 0 else { return false }
+        let fraction = min(max(touch.location(in: self).x / bounds.width, 0), 1)
+        player.setVolume(effectiveUserInterfaceLayoutDirection == .rightToLeft ? 1 - fraction : fraction)
+        return true
+    }
+
+    override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
+        if let touch { _ = continueTracking(touch, with: event) }
+        adjusting?.wrappedValue = false
+    }
+
+    override func cancelTracking(with event: UIEvent?) {
+        adjusting?.wrappedValue = false
+        super.cancelTracking(with: event)
+    }
+
+    override func accessibilityIncrement() { if let player { player.setVolume(player.volume + 0.05) } }
+    override func accessibilityDecrement() { if let player { player.setVolume(player.volume - 0.05) } }
 }
 
 struct AudioRoutePicker: UIViewRepresentable {
@@ -531,23 +669,28 @@ struct AudioRoutePicker: UIViewRepresentable {
 /// Paint in the speaker row's coordinate system. MPVolumeView can inset or
 /// vertically offset its slider, including when the output route changes.
 final class SystemVolumeTrack: UIView {
+    var expansion: CGFloat = 0 {
+        didSet { if expansion != oldValue { setNeedsDisplay() } }
+    }
     var level: Float = 0 {
         didSet { if level != oldValue { setNeedsDisplay() } }
     }
 
     override func draw(_ rect: CGRect) {
         guard let context = UIGraphicsGetCurrentContext(), bounds.width > 0 else { return }
-        let rail = CGRect(x: bounds.minX, y: bounds.midY - 3.5, width: bounds.width, height: 7)
+        let height = PlayerTrackStyle.restingHeight + PlayerTrackStyle.extraHeight * expansion
+        let rail = CGRect(x: bounds.minX, y: bounds.midY - height / 2, width: bounds.width, height: height)
+        let solid = 0.62 + 0.38 * min(1, max(0, expansion))
         let amount = CGFloat(min(1, max(0, level)))
         let rtl = effectiveUserInterfaceLayoutDirection == .rightToLeft
         let scale = max(1, contentScaleFactor)
         let split = (rail.width * (rtl ? 1 - amount : amount) * scale).rounded() / scale
         let (left, right) = rail.divided(atDistance: split, from: .minXEdge)
         context.saveGState()
-        UIBezierPath(roundedRect: rail, cornerRadius: 3.5).addClip()
-        context.setFillColor(UIColor.white.withAlphaComponent(rtl ? 0.24 : 0.62).cgColor)
+        UIBezierPath(roundedRect: rail, cornerRadius: height / 2).addClip()
+        context.setFillColor(UIColor.white.withAlphaComponent(rtl ? 0.24 : solid).cgColor)
         context.fill(left)
-        context.setFillColor(UIColor.white.withAlphaComponent(rtl ? 0.62 : 0.24).cgColor)
+        context.setFillColor(UIColor.white.withAlphaComponent(rtl ? solid : 0.24).cgColor)
         context.fill(right)
         context.restoreGState()
     }
@@ -556,8 +699,23 @@ final class SystemVolumeTrack: UIView {
 final class AlignedSystemVolumeView: UIView {
     let volumeView = MPVolumeView()
     let track = SystemVolumeTrack()
+    var adjusting: Binding<Bool>?
+    private lazy var trackGesture = PlayerTrackGesture(owner: self, handler: #selector(trackTouched(_:)))
     private weak var observedSlider: UISlider?
     private var outputObservation: NSKeyValueObservation?
+
+    func expandTrack(_ expansion: CGFloat) {
+        track.expansion = expansion
+        track.frame = bounds.insetBy(dx: -bounds.width * PlayerTrackStyle.extraWidth * expansion / 2, dy: 0)
+    }
+
+    @objc private func trackTouched(_ gesture: UIGestureRecognizer) {
+        switch gesture.state {
+        case .began: adjusting?.wrappedValue = true
+        case .ended, .cancelled, .failed: adjusting?.wrappedValue = false
+        default: break
+        }
+    }
 
     func configureTrack() {
         track.frame = bounds
@@ -637,14 +795,16 @@ final class AlignedSystemVolumeView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        track.frame = bounds
+        expandTrack(track.expansion)
         volumeView.frame = bounds
         volumeView.layoutIfNeeded()
         let slider = adjustableSlider
         track.isHidden = slider == nil
         if observedSlider !== slider {
             observedSlider?.removeTarget(self, action: #selector(volumeChanged(_:)), for: .valueChanged)
+            observedSlider?.removeGestureRecognizer(trackGesture)
             observedSlider = slider
+            slider?.addGestureRecognizer(trackGesture)
             slider?.addTarget(self, action: #selector(volumeChanged(_:)), for: .valueChanged)
             syncVolume()
         }
@@ -658,7 +818,15 @@ final class AlignedSystemVolumeView: UIView {
     }
 }
 
-private struct SystemVolumeSlider: UIViewRepresentable {
+private struct SystemVolumeSlider: UIViewRepresentable, Animatable {
+    @Binding var adjusting: Bool
+    var expansion: CGFloat
+
+    var animatableData: CGFloat {
+        get { expansion }
+        set { expansion = newValue }
+    }
+
     func makeUIView(context: Context) -> AlignedSystemVolumeView {
         let volumeView = AlignedSystemVolumeView(
             frame: CGRect(x: 0, y: 0, width: 200, height: 32)
@@ -667,7 +835,10 @@ private struct SystemVolumeSlider: UIViewRepresentable {
         return volumeView
     }
 
-    func updateUIView(_ volumeView: AlignedSystemVolumeView, context: Context) {}
+    func updateUIView(_ volumeView: AlignedSystemVolumeView, context: Context) {
+        volumeView.adjusting = $adjusting
+        volumeView.expandTrack(expansion)
+    }
 
     func sizeThatFits(
         _ proposal: ProposedViewSize,
