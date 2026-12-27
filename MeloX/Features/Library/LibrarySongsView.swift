@@ -2,6 +2,7 @@ import SwiftUI
 
 struct LibrarySongsView: View {
     @Binding var searchQuery: String
+    @State private var hasRevealedSearch = false
     @State private var isSearchPresented = false
 
     @Environment(LibraryStore.self) private var library
@@ -82,14 +83,11 @@ struct LibrarySongsView: View {
             }
         }
         .listStyle(.plain)
-        // The drawer follows the list. Only the explicit menu action requests keyboard focus.
-        .searchable(
-            text: $searchQuery,
-            isPresented: $isSearchPresented,
-            placement: .navigationBarDrawer(displayMode: .automatic),
-            prompt: Text("ui.library.search.favorite_songs")
-        )
-        .autocorrectionDisabled()
+        .modifier(FavoritesSearchDrawer(
+            query: $searchQuery,
+            revealed: $hasRevealedSearch,
+            isPresented: $isSearchPresented
+        ))
         .background { artworkBackground }
         .foregroundStyle(.primary)
         .environment(\.colorScheme, palette.colorScheme)
@@ -109,6 +107,7 @@ struct LibrarySongsView: View {
                 }
                 Menu {
                     Button("ui.library.search.favorite_songs", systemImage: "magnifyingglass") {
+                        hasRevealedSearch = true
                         isSearchPresented = true
                     }
                     Button("ui.favorites.cover.title", systemImage: "photo.on.rectangle") {
@@ -466,6 +465,41 @@ struct LibrarySongsView: View {
             } catch {
                 if request == playbackRequest?.id { playbackErrorMessage = error.localizedDescription }
             }
+        }
+    }
+}
+
+// iOS opens an automatic navigation drawer on a newly mounted tab root.
+// Wait for the first pull or return to the top, then leave scrolling to the system.
+private struct FavoritesSearchDrawer: ViewModifier {
+    @Binding var query: String
+    @Binding var revealed: Bool
+    @Binding var isPresented: Bool
+
+    func body(content: Content) -> some View {
+        if revealed || !query.isEmpty {
+            content
+                .searchable(
+                    text: $query,
+                    isPresented: $isPresented,
+                    placement: .navigationBarDrawer(displayMode: .automatic),
+                    prompt: Text("ui.library.search.favorite_songs")
+                )
+                .autocorrectionDisabled()
+        } else {
+            content
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    geometry.contentOffset.y + geometry.contentInsets.top < -24
+                } action: { _, pulled in
+                    if pulled { revealed = true }
+                }
+                .onScrollPhaseChange { oldPhase, phase, context in
+                    guard phase == .idle, oldPhase == .interacting || oldPhase == .decelerating else { return }
+                    let geometry = context.geometry
+                    if geometry.contentOffset.y + geometry.contentInsets.top <= 1 {
+                        revealed = true
+                    }
+                }
         }
     }
 }

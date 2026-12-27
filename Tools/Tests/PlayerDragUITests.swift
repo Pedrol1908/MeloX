@@ -58,6 +58,10 @@ final class PlayerDragUITests: XCTestCase {
         capture("\(page)-search-initial")
         XCTAssertTrue(expanded.waitForExistence(timeout: 5) && expanded.isHittable)
 
+        if page == "favorites" {
+            XCTAssertFalse(search.exists && search.isHittable, "Opening favorites should show the cover first")
+        }
+
         func revealSearch() {
             for _ in 0..<8 {
                 if search.exists && search.isHittable { break }
