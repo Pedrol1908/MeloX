@@ -27,10 +27,57 @@ final class PlayerDragUITests: XCTestCase {
         let volume = app.descendants(matching: .any)["MeowX.volume"].firstMatch
         XCTAssertTrue(volume.exists && volume.isHittable)
         try assertVolume(volume, percent: 50)
+        let distant = volume.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+        distant.press(forDuration: 0.8)
+        try assertVolume(volume, percent: 50)
+        distant.tap()
+        try assertVolume(volume, percent: 50)
+        drag(volume, from: 0.8, to: 0.6, vertical: 0, name: "volume-relative")
+        try assertVolume(volume, percent: 30)
+        drag(volume, from: 0.25, to: 0.45, vertical: 0, name: "volume-reverse")
+        try assertVolume(volume, percent: 50)
         drag(volume, from: 0.5, to: 0.25, vertical: 30, name: "volume-quarter")
         try assertVolume(volume, percent: 25)
         XCTAssertTrue(track.exists && track.isHittable)
         try assertPosition(track, near: 0.35)
+    }
+
+    func testTranslationTapAndSlide() throws {
+        continueAfterFailure = false
+        let bundle = try XCTUnwrap(ProcessInfo.processInfo.environment["MELOX_PREVIEW_BUNDLE_ID"])
+        let app = XCUIApplication(bundleIdentifier: bundle)
+        app.launchEnvironment["MELOX_UI_PREVIEW"] = "1"
+        app.launchEnvironment["MELOX_LANGUAGE_UI"] = "1"
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
+        let button = app.buttons["lyrics.language"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 25))
+        XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        Thread.sleep(forTimeInterval: 1.0)
+        let initial = try XCTUnwrap(button.value as? String)
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let frame = button.frame
+        let point = origin.withOffset(CGVector(dx: frame.midX, dy: frame.midY))
+        point.tap()
+        let show = app.descendants(matching: .any)["显示翻译"].firstMatch
+        XCTAssertTrue(show.waitForExistence(timeout: 8))
+        let row = show.frame
+        let target = origin.withOffset(CGVector(dx: row.midX, dy: row.midY))
+        target.tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(show.exists)
+        XCTAssertTrue(button.isHittable)
+        let enabled = try XCTUnwrap(button.value as? String)
+        XCTAssertTrue(enabled.contains("翻译") && enabled != initial)
+        capture("translation-tap-on")
+
+        // The native menu keeps the translation action in the same row.
+        point.press(forDuration: 1.25, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.65)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(button.isHittable)
+        XCTAssertEqual(button.value as? String, initial)
+        XCTAssertFalse(app.descendants(matching: .any)["隐藏翻译"].firstMatch.exists)
+        capture("translation-slide-off")
     }
 
     func testPlaylistSearchCollapsesWhileScrolling() throws {

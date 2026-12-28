@@ -72,6 +72,18 @@ struct ListeningPreviewProbe: View {
     }
 
     private func run() async {
+        if ProcessInfo.processInfo.environment["MELOX_LANGUAGE_UI"] == "1" {
+            settings.lyricsStyle = .appleMusic
+            settings.usesMelismaRenderer = true
+            settings.lyricsTranslationEnabled = false
+            settings.lyricsRomanizationEnabled = false
+            settings.appleMusicLyricsInterfaceAutoHideDelay = 15
+            await player.restore()
+            await lyrics.load(for: player.currentSong)
+            player.setPreviewPlaying(false)
+            screen = 1
+            return
+        }
         if let page = ProcessInfo.processInfo.environment["MELOX_PLAYLIST_UI"] {
             await player.restore()
             library.installPreviewLibrary()
@@ -540,6 +552,45 @@ struct ListeningPreviewProbe: View {
         host.refreshTrack(in: source, fallback: 0.45)
         expect(0.45, "external volume change")
 
+        // Exercise the exact tracking and target/action path used by
+        // MPVolumeView without touching a machine's real audio output.
+        let width = host.bounds.width
+        var changes = 0
+        var commits = 0
+        slider.addAction(UIAction { _ in changes += 1 }, for: .valueChanged)
+        slider.addAction(UIAction { _ in commits += 1 }, for: .touchUpInside)
+        slider.value = 0.5
+        host.refreshTrack(in: source, fallback: 0.1)
+        precondition(host.startDrag(at: width * 0.8))
+        host.moveDrag(to: width * 0.8 + 1)
+        host.finishDrag(cancelled: false)
+        expect(0.5, "press and lift away from thumb")
+        precondition(changes == 0 && commits == 0)
+        precondition(host.startDrag(at: width * 0.8))
+        host.expandTrack(1)
+        host.moveDrag(to: width * 0.6)
+        expect(0.3, "relative drag from 80 to 60 percent")
+        host.finishDrag(cancelled: false)
+        host.expandTrack(0)
+        precondition(changes == 1 && commits == 1)
+        precondition(host.startDrag(at: width * 0.25))
+        host.moveDrag(to: width * 0.45)
+        expect(0.5, "relative reverse drag")
+        host.moveDrag(to: width * 1.5)
+        expect(1, "maximum clamp")
+        host.moveDrag(to: -width)
+        expect(0, "minimum clamp")
+        host.moveDrag(to: width * 0.25)
+        expect(0.3, "dragging back to start")
+        host.finishDrag(cancelled: true)
+        precondition(commits == 1)
+        host.semanticContentAttribute = .forceRightToLeft
+        precondition(host.startDrag(at: width * 0.4))
+        host.moveDrag(to: width * 0.25)
+        host.finishDrag(cancelled: false)
+        expect(0.45, "RTL drag")
+        host.semanticContentAttribute = .forceLeftToRight
+        precondition(host.startDrag(at: width * 0.2))
         slider.isEnabled = false
         host.refreshTrack(in: source, fallback: 0.45)
         precondition(!host.track.isHidden, "A temporarily disabled slider left a blank row")
@@ -547,6 +598,10 @@ struct ListeningPreviewProbe: View {
         replacement.value = 0.6
         wrapper.addSubview(replacement)
         host.refreshTrack(in: source, fallback: 0.6)
+        host.moveDrag(to: width * 0.8)
+        host.finishDrag(cancelled: false)
+        expect(0.6, "route replacement cancels active drag")
+        log("Relative volume OK: tap, jitter, drag, RTL, limits, cancellation and route change")
         replacement.value = 0.65
         replacement.sendActions(for: .valueChanged)
         slider.removeFromSuperview()
@@ -560,6 +615,7 @@ struct ListeningPreviewProbe: View {
         wrapper.addSubview(message)
         host.refreshTrack(in: source, fallback: 0.65)
         precondition(host.track.isHidden, "The rail overlaps the fixed-volume message")
+        precondition(!host.startDrag(at: 100), "Fixed volume should not accept drags")
         message.removeFromSuperview()
         host.refreshTrack(in: source, fallback: 0.4)
         expect(0.4, "fixed-volume message removed")
@@ -682,7 +738,7 @@ struct ListeningPreviewProbe: View {
         host.track.level = original
         host.setNeedsLayout()
         host.layoutIfNeeded()
-        guard let slider = host.adjustableSlider else {
+        guard host.adjustableSlider != nil else {
             log("Mounted rail visible without an adjustable system slider. Hardware hit tests unavailable")
             return
         }
@@ -690,8 +746,7 @@ struct ListeningPreviewProbe: View {
             for y in [host.bounds.minY + 0.5, host.bounds.midY, host.bounds.maxY - 0.5] {
                 let point = host.convert(CGPoint(x: host.bounds.width * fraction, y: y), to: window)
                 let hit = window.hitTest(point, with: nil)
-                precondition(hit === slider || hit?.isDescendant(of: slider) == true,
-                             "System volume touch area is blocked")
+                precondition(hit === host, "Physical touches must reach the relative control before the native slider")
             }
         }
         log("Mounted volume 32pt hit tests OK. Device volume changes untested")
@@ -710,6 +765,7 @@ struct ListeningPreviewProbe: View {
             precondition(actions[0].attributes.contains(.disabled) == (pronunciation == nil))
             precondition(actions[1].attributes.contains(.disabled) == (translation == nil))
             precondition(actions.allSatisfy { $0.image != nil && $0.state == .off })
+            precondition(actions.allSatisfy { $0.attributes.contains(.disabled) || $0.attributes.contains(.keepsMenuPresented) })
         }
 
         let motion = NowPlayingMotionSpec.appleMusic26.interface

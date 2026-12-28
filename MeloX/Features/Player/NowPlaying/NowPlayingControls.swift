@@ -623,32 +623,81 @@ private struct IndependentVolumeSurface: UIViewRepresentable {
     }
 }
 
-private final class IndependentVolumeControl: UIControl {
-    weak var player: PlayerStore?
-    var adjusting: Binding<Bool>?
+/// Only horizontal travel changes volume. The painted capsule expands under
+/// the finger, but its unexpanded touch width stays fixed for the gesture.
+class RelativeVolumeControl: UIControl {
+    private struct Drag {
+        let startX: CGFloat
+        let level: Double
+        let signedWidth: CGFloat
+        var lastLevel: Double?
+    }
 
-    override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
-        guard continueTracking(touch, with: event) else { return false }
+    var adjusting: Binding<Bool>?
+    private var drag: Drag?
+    var currentLevel: Double? { nil }
+    func writeLevel(_ level: Double) {}
+    func didFinishDrag(changed: Bool) {}
+
+    func startDrag(at x: CGFloat) -> Bool {
+        guard drag == nil, x.isFinite, bounds.width > 0,
+              let level = currentLevel, level.isFinite else { return false }
+        let rtl = effectiveUserInterfaceLayoutDirection == .rightToLeft
+        drag = Drag(startX: x, level: level, signedWidth: rtl ? -bounds.width : bounds.width)
         adjusting?.wrappedValue = true
         return true
     }
 
+    func moveDrag(to x: CGFloat) {
+        guard var active = drag, x.isFinite else { return }
+        let dx = x - active.startX
+        // Ignore touch jitter on a stationary press. After a drag starts,
+        // returning to the initial point must restore the exact starting level.
+        guard active.lastLevel != nil || abs(dx) >= 2 else { return }
+        let level = min(1, max(0, active.level + Double(dx / active.signedWidth)))
+        guard level != (active.lastLevel ?? active.level) else { return }
+        active.lastLevel = level
+        drag = active
+        writeLevel(level)
+    }
+
+    func finishDrag(cancelled: Bool) {
+        guard let active = drag else { return }
+        drag = nil
+        adjusting?.wrappedValue = false
+        if !cancelled { didFinishDrag(changed: active.lastLevel != nil) }
+    }
+
+    override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        startDrag(at: touch.location(in: self).x)
+    }
+
     override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
-        guard let player, bounds.width > 0 else { return false }
-        let fraction = min(max(touch.location(in: self).x / bounds.width, 0), 1)
-        player.setVolume(effectiveUserInterfaceLayoutDirection == .rightToLeft ? 1 - fraction : fraction)
-        return true
+        moveDrag(to: touch.location(in: self).x)
+        return drag != nil
     }
 
     override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
-        if let touch { _ = continueTracking(touch, with: event) }
-        adjusting?.wrappedValue = false
+        // Lifting a stationary finger must never commit a new value.
+        if drag?.lastLevel != nil, let touch { moveDrag(to: touch.location(in: self).x) }
+        finishDrag(cancelled: false)
     }
 
     override func cancelTracking(with event: UIEvent?) {
-        adjusting?.wrappedValue = false
+        finishDrag(cancelled: true)
         super.cancelTracking(with: event)
     }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { finishDrag(cancelled: true) }
+    }
+}
+
+private final class IndependentVolumeControl: RelativeVolumeControl {
+    weak var player: PlayerStore?
+    override var currentLevel: Double? { player?.volume }
+    override func writeLevel(_ level: Double) { player?.setVolume(level) }
 
     override func accessibilityIncrement() { if let player { player.setVolume(player.volume + 0.05) } }
     override func accessibilityDecrement() { if let player { player.setVolume(player.volume - 0.05) } }
@@ -698,10 +747,9 @@ final class SystemVolumeTrack: UIView {
     }
 }
 
-final class AlignedSystemVolumeView: UIView {
+final class AlignedSystemVolumeView: RelativeVolumeControl {
     let volumeView = MPVolumeView()
     let track = SystemVolumeTrack()
-    var adjusting: Binding<Bool>?
     private weak var observedSlider: UISlider?
     private var outputObservation: NSKeyValueObservation?
     private var refreshTask: Task<Void, Never>?
@@ -716,18 +764,26 @@ final class AlignedSystemVolumeView: UIView {
         track.frame = bounds.insetBy(dx: -bounds.width * PlayerTrackStyle.extraWidth * expansion / 2, dy: 0)
     }
 
-    @objc private func trackTouched(_ gesture: UIGestureRecognizer) {
-        switch gesture.state {
-        case .began:
-            refreshFromNativeControl()
-            adjusting?.wrappedValue = observedSlider != nil
-        case .ended, .cancelled, .failed:
-            adjusting?.wrappedValue = false
-            // Touch-up can precede UISlider.endTracking. Only read the native
-            // control after release, never overwrite it with a session sample.
-            scheduleRefresh()
-        default: break
+    override var currentLevel: Double? {
+        guard let slider = observedSlider, slider.isEnabled, !slider.isHidden else { return nil }
+        return Double(slider.value)
+    }
+
+    override func writeLevel(_ level: Double) {
+        guard let slider = observedSlider, slider.isEnabled, !slider.isHidden else {
+            finishDrag(cancelled: true)
+            return
         }
+        // Use the mounted system control's own target/actions. Never write
+        // playback gain, the audio session or a previously connected route.
+        slider.setValue(Float(level), animated: false)
+        slider.sendActions(for: .valueChanged)
+    }
+
+    override func didFinishDrag(changed: Bool) {
+        guard changed else { return }
+        observedSlider?.sendActions(for: .touchUpInside)
+        scheduleRefresh()
     }
 
     func configureTrack() {
@@ -744,12 +800,12 @@ final class AlignedSystemVolumeView: UIView {
         volumeView.showsRouteButton = false
         volumeView.tintColor = UIColor.white.withAlphaComponent(0.62)
         addSubview(volumeView)
-        // The control may appear late or be replaced by a different output.
-        // Protect the whole row while leaving the native slider's gestures alone.
-        addGestureRecognizer(PlayerTrackGesture(owner: self, handler: #selector(trackTouched(_:))))
+        // Direct touches go to the relative control. Keep the native slider
+        // accessible for VoiceOver, hardware keys and non-touch adjustments.
+        isAccessibilityElement = false
+        addGestureRecognizer(PlayerTrackGesture(owner: nil))
 
-        // Leave the native touch surface, VoiceOver and fixed-output message
-        // intact. A nil image would restore the stock thumb or track.
+        // A nil image would restore the stock thumb or track.
         let thumb = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 32))
             .image { _ in }.withRenderingMode(.alwaysOriginal)
         let clear = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 7))
@@ -791,7 +847,10 @@ final class AlignedSystemVolumeView: UIView {
         let routeChanged = notification.name == AVAudioSession.routeChangeNotification
         Task { @MainActor [weak self] in
             guard let self, self.window != nil else { return }
-            if routeChanged { self.hasSliderLevel = false }
+            if routeChanged {
+                self.finishDrag(cancelled: true)
+                self.hasSliderLevel = false
+            }
             self.refreshFromNativeControl()
             self.scheduleRefresh()
             self.setNeedsLayout()
@@ -820,6 +879,7 @@ final class AlignedSystemVolumeView: UIView {
     func refreshTrack(in source: UIView, fallback: @autoclosure () -> Float) {
         let slider = findSlider(in: source)
         if observedSlider !== slider {
+            finishDrag(cancelled: true)
             observedSlider?.removeTarget(self, action: #selector(volumeChanged(_:)), for: Self.sliderEvents)
             observedSlider = slider
             slider?.addTarget(self, action: #selector(volumeChanged(_:)), for: Self.sliderEvents)
@@ -872,11 +932,11 @@ final class AlignedSystemVolumeView: UIView {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
         guard let hit else { return nil }
-        // Rebind on the very first touch even if the native slider was
-        // installed without another layout pass on our outer view.
         if observedSlider !== adjustableSlider { refreshFromNativeControl() }
-        guard let slider = observedSlider, slider.isDescendant(of: hit) else { return hit }
-        return slider
+        // Let MPVolumeView continue to handle a fixed-output message. When
+        // adjustable, the slider must never receive the original touch-down.
+        guard observedSlider != nil, bounds.contains(point) else { return hit }
+        return self
     }
 }
 

@@ -11,6 +11,15 @@ struct NowPlayingLyricsLanguageButton: View {
     @State private var presenting = false
     @State private var pressed = false
 
+    // Give the native glass menu time to contract before revealing the
+    // updated glyph. The actual selection and the hide timer never wait.
+    private var menuMotion: Animation? {
+        guard !reduceMotion else { return nil }
+        return presenting
+            ? .easeOut(duration: 0.075)
+            : .easeInOut(duration: 0.22).delay(0.08)
+    }
+
     var body: some View {
         ZStack {
             // Keep one glass surface. The menu's snapshot contains only its
@@ -33,10 +42,9 @@ struct NowPlayingLyricsLanguageButton: View {
                 }
                 .scaleEffect(pressed && !reduceMotion ? 0.95 : 1)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: pressed)
+                .scaleEffect(presenting && !reduceMotion ? 0.86 : 1)
                 .opacity(presenting ? 0 : 1)
-                .animation(reduceMotion ? nil : (presenting
-                    ? .easeOut(duration: 0.08)
-                    : .easeInOut(duration: 0.18)), value: presenting)
+                .animation(menuMotion, value: presenting)
                 .accessibilityHidden(true)
                 .allowsHitTesting(false)
 
@@ -54,7 +62,7 @@ struct NowPlayingLyricsLanguageButton: View {
             .frame(width: 44, height: 44)
         }
         .frame(width: 44, height: 44)
-        .preference(key: LyricsMenuPresentedKey.self, value: presenting)
+        .preference(key: LyricsMenuPresentedKey.self, value: pressed || presenting)
     }
 
     private var usesAppleMusic26Presentation: Bool {
@@ -200,7 +208,9 @@ final class LyricsMenuButton: UIButton {
             return UIAction(
                 title: L10n.string(isOn ? hide : show),
                 image: Self.menuIcon(pronunciation: pronunciation, hiddenAction: isOn),
-                attributes: enabled == nil ? .disabled : []
+                // Close explicitly on selection instead of waiting through
+                // UIKit's full-menu selection flash before updating lyrics.
+                attributes: enabled == nil ? .disabled : .keepsMenuPresented
             ) { [weak self] _ in
                 self?.selectOption(choice)
             }
@@ -276,13 +286,14 @@ final class LyricsMenuButton: UIButton {
     }
 
     private func selectOption(_ choice: Choice) {
-        // UIAction and willEnd may arrive in either order. Restore on the
-        // first signal and commit once, without waiting for addCompletion.
+        // Keep tap and slide-to-select on the same UIKit menu. Dismiss
+        // before updating the model so an open row never flips its title.
+        if presenting { contextMenuInteraction?.dismissMenu() }
         endPresentation()
         guard let settings else { return }
-        var update = Transaction(animation: nil)
-        update.disablesAnimations = true
-        withTransaction(update) {
+        // Avoid inheriting the menu animation, but preserve the lyric rows'
+        // own opacity and height transitions, including Reduce Motion.
+        withTransaction(Transaction(animation: nil)) {
             switch choice {
             case .translation: settings.lyricsTranslationEnabled.toggle()
             case .romanization: settings.lyricsRomanizationEnabled.toggle()
@@ -295,8 +306,8 @@ final class LyricsMenuButton: UIButton {
     private func beginPresentation() {
         guard !presenting else { return }
         presenting = true
-        onPress?(false)
         onPresentation?(true)
+        onPress?(false)
     }
 
     func endPresentation() {

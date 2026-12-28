@@ -55,6 +55,7 @@ struct MelismaLyricsSurface {
         #if os(iOS)
         var scrollTracker = LyricsScrollInterfaceVisibilityTracker()
         var isInterfaceHidden = false
+        var lastPlaying: Bool?
         var hideThreshold: CGFloat = 18
         var onInterfaceVisibilityChange: ((Bool) -> Void)?
         var onShareLyric: ((LyricLine) -> Void)?
@@ -162,6 +163,9 @@ struct MelismaLyricsSurface {
         }
         config.motion.springDuration = 0.50
         config.motion.springBounce = 0.34
+        // Match sub-line movement to MelismaKit's 0.28 s content fade
+        // without changing the spring used for normal lyric progression.
+        config.motion.resizeSpring = SpringParameters(mass: 1, damping: 34, stiffness: 289, isSoft: true)
         Self.configureSpring(for: view, configuration: &config, settings: settings, reduceMotion: reduceMotion)
         config.appearance.contentOpacity = 0.88
         config.appearance.inactiveRowOpacity = profile == nil ? 0.90 : 0.80
@@ -220,6 +224,11 @@ struct MelismaLyricsSurface {
         palette.backgroundInactive = ink(0.55)
         palette.backgroundKaraoke = ink(0.9)
         config.appearance.palette = palette
+        #if os(iOS)
+        let annotationsChanged = view.configuration.content.showsTranslation != config.content.showsTranslation
+            || view.configuration.content.showsRomanization != config.content.showsRomanization
+        let previousAdvance = state.advance
+        #endif
         if view.configuration != config { view.configuration = config }
         // The renderer interpolates between the player's published clock samples.
         if preview == nil { _ = player.progress }
@@ -306,6 +315,8 @@ struct MelismaLyricsSurface {
         let duration = player.duration.isFinite && player.duration > 0
             ? player.duration : Double(player.currentSong?.durationMS ?? 0) / 1000
         #if os(iOS)
+        let playingChanged = state.lastPlaying != playing
+        state.lastPlaying = playing
         let policy = settings.lyricsInterlude.detectionPolicy
         let policyChanged = state.interludePolicy != policy
         state.interludePolicy = policy
@@ -346,6 +357,14 @@ struct MelismaLyricsSurface {
                 // Cancellation does not increment seekRevision. Re-anchor even
                 // when the finger moved only a fraction of a second.
                 let seek = leavingPreview || becameVisible || state.seekRevision != player.seekRevision
+                #if os(iOS)
+                // The content toggle already wakes the renderer. Re-sampling
+                // the player clock here can be treated as a seek after menu
+                // tracking, cancelling reflow and jumping to a different row.
+                if annotationsChanged && !seek && !playingChanged && previousAdvance == advance {
+                    return
+                }
+                #endif
                 let lyricTap = !leavingPreview && !becameVisible && seek && state.lyricTapRevision == player.seekRevision
                 _ = view.synchronize(time: time, playing: playing, seek: seek,
                                      motion: lyricTap && !reduceMotion ? .cascade : .immediate)
