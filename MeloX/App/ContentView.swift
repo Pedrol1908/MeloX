@@ -174,6 +174,12 @@ struct ContentView: View {
                 songID: player.currentSong?.id, preference: settings.lyricsSourcePreference,
                 customSource: settings.lyricsSourcePreference == .custom ? settings.customLyrics.selected : nil
             )) { await synchronizeLyrics() }
+            .onChange(of: settings.melismaProcessing) {
+                Task {
+                    await lyrics.reprocess()
+                    player.setNowPlayingLyrics(lyrics.lyrics, for: lyrics.songID)
+                }
+            }
             .task {
                 await floatingLyrics.monitor()
             }

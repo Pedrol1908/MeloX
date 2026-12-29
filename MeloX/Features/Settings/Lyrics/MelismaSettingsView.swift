@@ -25,6 +25,20 @@ struct MelismaSettingsView: View {
                 }
             }
 
+            Section {
+                Toggle("ui.settings.lyrics.melisma.credits", isOn: $settings.melismaProcessing.stripCredits)
+                if settings.melismaProcessing.stripCredits {
+                    NavigationLink("ui.settings.lyrics.melisma.rules") {
+                        LyricCreditRulesView(draft: settings.melismaProcessing.rules)
+                    }
+                }
+                Toggle("ui.settings.lyrics.melisma.brackets", isOn: $settings.melismaProcessing.bracketVocals)
+            } header: {
+                Text("ui.settings.lyrics.melisma.processing")
+            } footer: {
+                Text("ui.settings.lyrics.melisma.processing_detail")
+            }
+
             #if MEOWX_LYRIC_SPRING
             Section {
                 Toggle("ui.settings.lyrics.content.official_word_by_word", isOn: $settings.lyricsWordByWord)
@@ -109,5 +123,50 @@ struct MelismaSettingsView: View {
         }
         .navigationTitle("ui.settings.lyrics.melisma.title")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct LyricCreditRulesView: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.dismiss) private var dismiss
+    @State var draft: MelismaLyricProcessor.Rules
+    @State private var invalidPattern = false
+
+    init(draft: MelismaLyricProcessor.Rules) {
+        _draft = State(initialValue: draft)
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("ui.settings.lyrics.melisma.keywords", text: $draft.keywords, axis: .vertical)
+                TextField("ui.settings.lyrics.melisma.exclusions", text: $draft.exclusions, axis: .vertical)
+            } footer: {
+                Text("ui.settings.lyrics.melisma.keywords_detail")
+            }
+            Section {
+                TextField("ui.settings.lyrics.melisma.phrases", text: $draft.phrases, axis: .vertical)
+                TextField("ui.settings.lyrics.melisma.patterns", text: $draft.patterns, axis: .vertical)
+            } footer: {
+                Text("ui.settings.lyrics.melisma.phrases_detail")
+            }
+        }
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        .navigationTitle("ui.settings.lyrics.melisma.rules")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("ui.common.done") {
+                    guard draft.hasValidPatterns else {
+                        invalidPattern = true
+                        return
+                    }
+                    settings.melismaProcessing.rules = draft
+                    dismiss()
+                }
+            }
+        }
+        .alert("ui.settings.lyrics.melisma.invalid_pattern", isPresented: $invalidPattern) {}
     }
 }

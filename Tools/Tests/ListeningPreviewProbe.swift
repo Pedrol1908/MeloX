@@ -109,6 +109,7 @@ struct ListeningPreviewProbe: View {
         checkLyricTimeline()
         checkWordLiftPreferences()
         checkPresentationPreferences()
+        await checkMelismaProcessing()
         settings.lyricsTranslationEnabled = true
         settings.appleMusicLyricsInterfaceAutoHideDelay = 15
         settings.automaticallyCachesFrequentlyPlayedSongs = true
@@ -462,12 +463,99 @@ struct ListeningPreviewProbe: View {
         log("Lyric drag OK: \(mode) focus 3 -> 1 -> 5 -> 3, no seek committed")
     }
 
+    private func checkMelismaProcessing() async {
+        func lrc(_ text: String, translation: String = "") -> ResolvedLyrics {
+            ResolvedLyrics(source: .netease, quality: .neteaseLineSynchronized,
+                           lines: LyricParser.parse(yrc: "", lrc: text, translatedLRC: translation), isPureMusic: false)
+        }
+
+        let defaults = MelismaLyricProcessor()
+        precondition(!defaults.stripCredits && !defaults.bracketVocals)
+        let triple = lrc("""
+        [00:10.00]桜が咲く頃に
+        [00:10.00]sakura ga saku koro ni
+        [00:10.00]樱花盛开的时候
+        [00:14.00]君を待っている
+        [00:14.00]kimi wo matte iru
+        [00:14.00]我在等待着你
+        [00:18.00]ずっとここで
+        [00:18.00]zutto koko de
+        [00:18.00]一直在这里
+        """)
+        let folded = await defaults.process(triple)
+        precondition(folded.lines.count == 3 && folded.lines[0].duration == 4)
+        precondition(folded.lines[1].id == triple.lines[3].id && folded.lines[1].translation == "我在等待着你")
+        precondition(folded.lines[1].romanization == "kimi wo matte iru")
+        let vocalists = lrc("[00:10]我往前走\n[00:10]你向后退\n[00:10]他在原地\n[00:14]风在吹着\n[00:14]雨在下着\n[00:14]雪在飘着")
+        let unchanged = await defaults.process(vocalists)
+        precondition(unchanged.lines.count == 6)
+        log("MelismaFormats 1.3: CJK layers, line IDs and simultaneous voices OK")
+
+        let credits = lrc("[00:00]录音：Major Yao\n[00:02]歌词仅供参考\n[00:05]此刻有风\n[00:09]心中的光")
+        var custom = MelismaLyricProcessor(stripCredits: true)
+        let raw = await defaults.process(credits)
+        let cleaned = await custom.process(credits)
+        precondition(raw.lines.count == 4 && cleaned.lines.map(\.text) == ["此刻有风", "心中的光"])
+        let noContent = await custom.process(lrc("[00:00]录音：Major Yao"))
+        let pure = await defaults.process(lrc("[00:01]纯音乐，请欣赏"))
+        precondition(noContent.lines.isEmpty && !noContent.isPureMusic)
+        precondition(pure.isPureMusic && pure.lines.count == 1 && pure.lines[0].time == 0)
+        custom.rules = .init(keywords: "编舞", exclusions: "吉他", phrases: "暂存提示", patterns: "^demo[0-9]+$")
+        let customInput = lrc("[00:00]编舞：小雨\n[00:02]吉他：小文\n[00:05]暂存提示\n[00:08]demo123\n[00:11]轻轻唱")
+        let result = await custom.process(customInput)
+        precondition(result.lines.map(\.text) == ["吉他：小文", "轻轻唱"])
+        precondition(custom.rules.hasValidPatterns && !MelismaLyricProcessor.Rules(patterns: "[").hasValidPatterns)
+        log("MelismaFormats 1.3: credits, notices, custom rules, empty and instrumental OK")
+
+        let parts = lrc("[00:10]Paper lanterns\n[00:13](Drifting away\n[00:16]Drifting home)\n[00:19]Nobody calls",
+                        translation: "[00:10]纸灯笼\n[00:13]（漂远\n[00:16]漂回家）\n[00:19]无人呼唤")
+        let unmerged = await defaults.process(parts)
+        let merged = await MelismaLyricProcessor(bracketVocals: true).process(parts)
+        precondition(unmerged.lines.count == 4 && unmerged.lines[0].backgroundVocal == nil)
+        precondition(merged.lines.count == 2 && merged.lines[1].translation == "无人呼唤")
+        let backing = merged.lines[0].backgroundVocal
+        precondition(backing?.text == "Drifting away Drifting home" && backing?.translation == "漂远 漂回家")
+        precondition(backing?.time == 13 && backing?.duration == 6 && merged.lines[0].duration == 9)
+        let rendered = MelismaModel.LyricsDocument(lines: merged.lines, duration: 30, interludes: [])
+        precondition(rendered.groups[0].background?.translations.first?.text == backing?.translation)
+        log("MelismaFormats 1.3: split bracket vocals with translations OK")
+
+        let response = try! JSONDecoder().decode(LyricResponse.self, from: Data(
+            #"{"yrc":{"lyric":"[1000,5000](1000,2000,0)Hold (2000,4000,0)on\n[4000,1500](4000,1500,0)Now"},"tlyric":{"lyric":17},"romalrc":[]}"#.utf8))
+        precondition(response.tlyric == nil && response.romalrc == nil)
+        let timed = ResolvedLyrics(source: .netease, quality: .neteaseVerbatim,
+            lines: LyricParser.parse(yrc: response.yrc!.lyric!, lrc: "", translatedLRC: "broken side track"),
+            isPureMusic: false)
+        let fixed = await defaults.process(timed)
+        precondition(fixed.lines.count == 2 && fixed.lines[0].syllables.map(\.endTime) == [2, 6])
+        let invalid = await defaults.process(lrc("[00:10]听\n[00:40]风声\n[9999:00]错误时间"))
+        precondition(invalid.lines.count == 2 && (invalid.lines[0].duration ?? 0) < 8)
+        log("MelismaFormats 1.3: sustained tails, overlaps, missing ends and broken side tracks OK")
+
+        let saved = settings.melismaProcessing
+        settings.melismaProcessing = defaults
+        await lyrics.installProcessingFixture(credits)
+        precondition(lyrics.lyrics.count == 4)
+        settings.melismaProcessing.stripCredits = true
+        await lyrics.reprocess()
+        precondition(lyrics.lyrics == cleaned.lines)
+        settings.melismaProcessing = defaults
+        await lyrics.reprocess()
+        precondition(lyrics.lyrics == raw.lines)
+        settings.melismaProcessing = saved
+        log("MelismaFormats 1.3: switching without a refetch restores original lines OK")
+    }
+
     private func checkPresentationPreferences() {
         let name = UUID().uuidString
         let scratch = UserDefaults(suiteName: name)!
         defer { scratch.removePersistentDomain(forName: name) }
         let prefs = AppSettings(defaults: scratch)
         precondition(!prefs.usesMelismaPresentation && !prefs.melismaSpringEnabled)
+        precondition(prefs.melismaProcessing == MelismaLyricProcessor())
+        prefs.melismaProcessing.stripCredits = true
+        prefs.melismaProcessing.bracketVocals = true
+        prefs.melismaProcessing.rules.keywords = "编舞"
         prefs.melismaSpringEnabled = true
         prefs.melismaSpringAmount = 0.09
         prefs.melismaSpringSpeed = 1.3
@@ -480,6 +568,7 @@ struct ListeningPreviewProbe: View {
         let restored = AppSettings(defaults: scratch)
         precondition(restored.lyricsStyle == .appleMusic && restored.backgroundSelection == nil)
         precondition(restored.isMelismaLyricsActive && restored.melismaSpringEnabled)
+        precondition(restored.melismaProcessing == prefs.melismaProcessing)
         precondition(restored.melismaSpringAmount == 0.09 && restored.melismaSpringSpeed == 1.3)
         restored.melismaSpringEnabled = false
         let disabled = AppSettings(defaults: scratch)
@@ -505,6 +594,7 @@ struct ListeningPreviewProbe: View {
         let reset = AppSettings(defaults: scratch)
         precondition(!reset.usesMelismaPresentation && !reset.melismaSpringEnabled)
         precondition(reset.isMelismaLyricsActive && reset.usesMelismaRenderer)
+        precondition(reset.melismaProcessing == MelismaLyricProcessor())
         log("Melisma custom spring default off, saved values, opt-out and independent reset OK")
         log("Melisma presentation pickers, persistence, restoration and reset OK")
     }
@@ -926,6 +1016,9 @@ struct ListeningPreviewProbe: View {
         await capture("melisma-entry")
         screen = 18
         await capture("melisma-default")
+        settings.melismaProcessing = MelismaLyricProcessor(stripCredits: true, bracketVocals: true)
+        await capture("melisma-processing")
+        settings.melismaProcessing = MelismaLyricProcessor()
         settings.melismaWordLiftEnabled = true
         settings.lyricsPseudoWordByWord = true
         await capture("melisma-word-lift")

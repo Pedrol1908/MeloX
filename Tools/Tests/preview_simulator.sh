@@ -19,6 +19,10 @@ replace("MeloX/App/MeloXApp.swift", "ContentView(initialTab: settings.launchTab)
 Path("MeloX/App/ListeningPreviewProbe.swift").write_text(Path("Tools/Tests/ListeningPreviewProbe.swift").read_text())
 replace("MeloX/Core/Lyrics/LyricsStore.swift", "final class LyricsStore {", """final class LyricsStore {
     func setPreviewLines(_ lines: [LyricLine]) { lyrics = lines }
+    func installProcessingFixture(_ input: ResolvedLyrics) async {
+        receive(input)
+        await processingTask?.value
+    }
 """)
 replace("MeloX/App/DesignPreviewSupport.swift", "LyricLine(time: Double(index * 12), duration: 12, text: text)", """
                 let translations = ["Let the music stay with you", "Through the afternoon", "Hold on to the melody",
@@ -393,7 +397,7 @@ launch=$(SIMCTL_CHILD_MELOX_UI_PREVIEW=1 xcrun simctl launch --stdout=/tmp/melox
 echo "$launch"
 pid=$(echo "$launch"|awk '{print $2}')
 for i in {1..480}; do
-    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud cloud-manage artwork headphones headphones-renamed headphones-beats headphones-max headphones-generic atmos-player paused atmos-lyrics scrub original lyrics-mixed atmos-settings queue playlist suggestions results dragging playlist-playing playlist-playing-b playlist-paused album-detail melisma-lyrics melisma-player melisma-background-settings melisma-lyrics-settings headphone-icon-settings headphones-remembered language-pronunciation language-hidden system-volume language-menu pronunciation-menu melisma-entry melisma-default melisma-custom volume-alignment volume-pressed melisma-word-lift melisma-estimated; do
+    for name in library pins recent favorites-many favorites-nested favorites favorites-gradient favorites-collage favorites-photo cover-settings playlists albums search-tab cloud cloud-manage artwork headphones headphones-renamed headphones-beats headphones-max headphones-generic atmos-player paused atmos-lyrics scrub original lyrics-mixed atmos-settings queue playlist suggestions results dragging playlist-playing playlist-playing-b playlist-paused album-detail melisma-lyrics melisma-player melisma-background-settings melisma-lyrics-settings headphone-icon-settings headphones-remembered language-pronunciation language-hidden system-volume language-menu pronunciation-menu melisma-entry melisma-default melisma-processing melisma-custom volume-alignment volume-pressed melisma-word-lift melisma-estimated; do
         if [[ ! -e "$docs/$name.done" ]] && grep -qs "^Capture $name$" "$docs/report.txt"; then
             xcrun simctl io "$device" screenshot "build/probe/$name.png"
             if [[ "$name" == library || "$name" == favorites || "$name" == suggestions ]]; then
@@ -514,7 +518,7 @@ screens = ("library", "library-light", "pins", "recent", "favorites-light", "pla
            "melisma-lyrics", "melisma-player", "melisma-background-settings", "melisma-lyrics-settings",
            "headphones-max", "headphones-generic", "headphones-renamed", "headphones-beats",
            "headphone-icon-settings", "headphones-remembered", "language-pronunciation", "language-hidden",
-           "system-volume", "language-menu", "pronunciation-menu", "melisma-entry", "melisma-default", "melisma-custom",
+           "system-volume", "language-menu", "pronunciation-menu", "melisma-entry", "melisma-default", "melisma-processing", "melisma-custom",
            "volume-alignment", "volume-pressed", "melisma-word-lift", "melisma-estimated")
 assert "Fallback word timing OK" in r
 assert "Word lift OK: onset, rise, height, speed and restoration" in r
@@ -545,6 +549,7 @@ assert "deck error" not in r and "target 45.0" in r and "target 3.0" in r
 assert "Melisma presentation pickers, persistence, restoration and reset OK" in r
 assert "Melisma controls, backdrop and stage OK" in r
 assert "Melisma timing OK" in r
+assert r.count("MelismaFormats 1.3:") == 5
 assert r.count("Melisma frame OK: translated true") == 2 and "Melisma frame OK: translated false" in r
 assert "Fixture output changes OK" in r
 assert "Decorative badge default, persistence and reset checked" in r

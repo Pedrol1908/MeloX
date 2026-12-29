@@ -229,6 +229,11 @@ enum LyricInterludeTimeline {
     private static func contentEndTime(
         for lyric: LyricLine
     ) -> TimeInterval? {
+        // A folded backing phrase can keep singing after the lead ends.
+        let backingEnd = lyric.backgroundVocal.flatMap { vocal in
+            [vocal.duration.map { vocal.time + $0 },
+             vocal.syllables.map(\.endTime).filter(\.isFinite).max()].compactMap { $0 }.max()
+        }
         if lyric.timingKind == .lineSynchronized {
             let estimatedDuration =
                 LyricVocalDurationEstimator.estimatedDuration(
@@ -243,7 +248,7 @@ enum LyricInterludeTimeline {
                 estimatedDuration,
                 displayDuration ?? estimatedDuration
             )
-            return lyric.time + contentDuration
+            return max(lyric.time + contentDuration, backingEnd ?? 0)
         }
 
         let durationEndTime: TimeInterval? = lyric.duration.flatMap {
@@ -257,7 +262,7 @@ enum LyricInterludeTimeline {
             .filter(\.isFinite)
             .max()
 
-        return [durationEndTime, syllableEndTime]
+        return [durationEndTime, syllableEndTime, backingEnd]
             .compactMap { $0 }
             .max()
     }

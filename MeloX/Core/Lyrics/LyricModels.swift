@@ -68,6 +68,7 @@ struct LyricBackgroundVocal: Hashable, Sendable {
     let syllables: [LyricSyllable]
     let translation: String?
     let position: LyricBackgroundVocalsPosition
+    var romanization: String? = nil
 
     func lyricLine(
         parentID: LyricLine.ID,
@@ -79,6 +80,7 @@ struct LyricBackgroundVocal: Hashable, Sendable {
             duration: duration,
             text: text,
             syllables: syllables,
+            romanization: romanization,
             translation: translation,
             agent: agent
         )
@@ -167,14 +169,14 @@ struct LyricLine: Identifiable, Hashable, Sendable {
     }
 
     var hasTranslation: Bool {
-        guard let translation else { return false }
+        guard let translation = translation ?? backgroundVocal?.translation else { return false }
         return !translation
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .isEmpty
     }
 
     var hasRomanization: Bool {
-        guard let romanization else { return false }
+        guard let romanization = romanization ?? backgroundVocal?.romanization else { return false }
         return !romanization
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .isEmpty

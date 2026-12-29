@@ -24,13 +24,51 @@ final class LyricsStore {
     @ObservationIgnored
     private var loadGeneration = 0
 
-    init(service: LyricsService) {
+    @ObservationIgnored private let settings: AppSettings
+    @ObservationIgnored private var original: ResolvedLyrics?
+    @ObservationIgnored private var processingTask: Task<Void, Never>?
+
+    init(service: LyricsService, settings: AppSettings) {
         self.service = service
+        self.settings = settings
+    }
+
+    // A fast NetEase response may be followed by a richer TTML document.
+    // Always reprocess the last source, never the already filtered text.
+    private func receive(_ incoming: ResolvedLyrics) {
+        guard incoming != original else { return }
+        original = incoming
+        startProcessing()
+    }
+
+    private func startProcessing() {
+        processingTask?.cancel()
+        guard let original else { return }
+        let options = settings.melismaProcessing
+        processingTask = Task { [weak self] in
+            let result = await options.process(original)
+            guard let self, !Task.isCancelled else { return }
+            self.lyrics = result.lines
+            self.plainText = result.plainText
+            self.source = result.source
+            self.errorMessage = result.lines.isEmpty && result.plainText == nil
+                ? L10n.string("ui.error.lyrics.unavailable") : nil
+            self.isLoading = false
+        }
+    }
+
+    func reprocess() async {
+        guard original != nil else { return }
+        startProcessing()
+        await processingTask?.value
     }
 
     func load(for song: Song?) async {
         loadGeneration += 1
         let generation = loadGeneration
+        processingTask?.cancel()
+        processingTask = nil
+        original = nil
 
         songID = song?.id
         lyrics = []
@@ -56,22 +94,13 @@ final class LyricsStore {
                 guard let self, generation == self.loadGeneration else {
                     return
                 }
-                self.lyrics = update.lines
-                self.plainText = update.plainText
-                self.source = update.source
-                self.errorMessage = nil
-                self.isLoading = false
+                self.receive(update)
             }
             try Task.checkCancellation()
             guard generation == loadGeneration else { return }
 
-            lyrics = loaded.lines
-            plainText = loaded.plainText
-            source = loaded.source
-            errorMessage = loaded.lines.isEmpty && loaded.plainText == nil
-                ? L10n.string("ui.error.lyrics.unavailable")
-                : nil
-            isLoading = false
+            receive(loaded)
+            await processingTask?.value
         } catch is CancellationError {
             return
         } catch {
@@ -86,6 +115,8 @@ final class LyricsStore {
             for: LyricsSongMetadata(song: song),
             onUpdate: { _ in }
         )
-        return resolved.lines
+        let result = await settings.melismaProcessing.process(resolved)
+        try Task.checkCancellation()
+        return result.lines
     }
 }

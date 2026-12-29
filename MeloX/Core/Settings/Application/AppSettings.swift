@@ -194,6 +194,7 @@ final class AppSettings {
         static let shrinksPausedArtwork = "shrinksPausedArtwork"
         static let decorativeAtmosBadge = "player.decorativeAtmosBadge"
         static let usesMelismaPresentation = "player.melismaPresentation"
+        static let melismaProcessing = "lyrics.melisma.processing"
         static let melismaSpringEnabled = "lyrics.melisma.spring.enabled"
         static let melismaSpringAmount = "lyrics.melisma.spring.amount"
         static let melismaSpringSpeed = "lyrics.melisma.spring.speed"
@@ -715,6 +716,10 @@ final class AppSettings {
 
     var isMelismaLyricsActive: Bool {
         usesMelismaPresentation || (lyricsStyle == .appleMusic && usesMelismaRenderer)
+    }
+
+    var melismaProcessing: MelismaLyricProcessor {
+        didSet { defaults.set(try? JSONEncoder().encode(melismaProcessing), forKey: Key.melismaProcessing) }
     }
 
     var melismaSpringEnabled: Bool {
@@ -1464,6 +1469,9 @@ final class AppSettings {
         decorativeAtmosBadge = defaults.bool(forKey: Key.decorativeAtmosBadge)
         usesMelismaRenderer = defaults.object(forKey: "lyrics.useMelisma") as? Bool ?? true
         usesMelismaPresentation = defaults.bool(forKey: Key.usesMelismaPresentation)
+        melismaProcessing = defaults.data(forKey: Key.melismaProcessing).flatMap {
+            try? JSONDecoder().decode(MelismaLyricProcessor.self, from: $0)
+        } ?? MelismaLyricProcessor()
         melismaSpringEnabled = defaults.object(forKey: Key.melismaSpringEnabled) as? Bool
             ?? Self.defaultMelismaSpringEnabled
         func melismaValue(_ key: String, range: ClosedRange<Double>, fallback: Double) -> Double {
@@ -1978,6 +1986,7 @@ final class AppSettings {
         decorativeAtmosBadge = false
         usesMelismaRenderer = true
         usesMelismaPresentation = false
+        melismaProcessing = MelismaLyricProcessor()
         resetMelismaSpring()
         resetMelismaWordLift()
         lyricsStyle = .appleMusic

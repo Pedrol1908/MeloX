@@ -3,7 +3,7 @@ import MelismaModel
 
 extension LyricsDocument {
     init(lines: [LyricLine], duration: TimeInterval, interludes: [LyricInterlude],
-         estimateMissing: Bool = false, showAuthored: Bool = true) {
+         estimateMissing: Bool = false, showAuthored: Bool = true, forProcessing: Bool = false) {
         // LRC durations often extend to the next line. Only shorten a row if
         // the host detected an actual gap. Keep authored word ends intact.
         let gapStarts = Dictionary(
@@ -21,6 +21,9 @@ extension LyricsDocument {
                 var estimated = durationEnd == nil && wordEnd == nil
                 #if os(iOS)
                 if lyric.timingKind == .lineSynchronized { estimated = true }
+                // Let the pipeline close inferred LRC ends after folding and
+                // filtering. Display durations may point to a removed row.
+                if forProcessing && estimated { end = nil }
                 #endif
                 if !background, let next, let gap = gapStarts[next.id], gap < (end ?? next.time) {
                     end = gap
@@ -50,8 +53,16 @@ extension LyricsDocument {
                 )
             }
             let backing = line.backgroundVocal.map { vocal in
-                makeLine(LyricLine(time: vocal.time, duration: vocal.duration, text: vocal.text,
-                                   syllables: vocal.syllables, translation: vocal.translation, agent: line.agent), background: true)
+                #if os(iOS)
+                let reading = vocal.romanization
+                #else
+                let reading: String? = nil
+                #endif
+                return makeLine(LyricLine(
+                    time: vocal.time, duration: vocal.duration, text: vocal.text,
+                    syllables: vocal.syllables, romanization: reading,
+                    translation: vocal.translation, agent: line.agent
+                ), background: true)
             }
             return LyricGroup(main: makeLine(line), background: backing)
         }

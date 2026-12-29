@@ -118,6 +118,27 @@ struct LyricResponse: Decodable {
     let romalrc: LyricContent?
     let yromalrc: LyricContent?
     let pureMusic: Bool?
+
+    private enum CodingKeys: String, CodingKey {
+        case lrc, yrc, tlyric, ytlrc, romalrc, yromalrc, pureMusic
+    }
+
+    init(from decoder: Decoder) throws {
+        let data = try decoder.container(keyedBy: CodingKeys.self)
+        // A malformed secondary track must not discard a valid main timeline.
+        lrc = try? data.decode(LyricContent.self, forKey: .lrc)
+        yrc = try? data.decode(LyricContent.self, forKey: .yrc)
+        tlyric = try? data.decode(LyricContent.self, forKey: .tlyric)
+        ytlrc = try? data.decode(LyricContent.self, forKey: .ytlrc)
+        romalrc = try? data.decode(LyricContent.self, forKey: .romalrc)
+        yromalrc = try? data.decode(LyricContent.self, forKey: .yromalrc)
+        pureMusic = try? data.decode(Bool.self, forKey: .pureMusic)
+        if lrc == nil, yrc == nil, pureMusic != true {
+            // Keep the API's legacy-endpoint fallback for invalid primary payloads.
+            _ = try data.decodeIfPresent(LyricContent.self, forKey: .lrc)
+            _ = try data.decodeIfPresent(LyricContent.self, forKey: .yrc)
+        }
+    }
 }
 
 struct LyricContent: Decodable {

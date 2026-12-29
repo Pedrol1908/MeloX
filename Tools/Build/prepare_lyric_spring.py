@@ -1,4 +1,4 @@
-"""MeowX iOS adaptation of MelismaKit 1.2.0 (kmgcc, AGPL-3.0-only).
+"""MeowX iOS adaptation of MelismaKit 1.3.0 (kmgcc, AGPL-3.0-only).
 
 Only touch verified source files in this build's isolated SwiftPM
 checkout. Never patch an installed package, shared cache or project checkout.
@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 
-REVISION = "789f87a938ec155f43f879278bd81441ac66d8bc"
+REVISION = "a8313e30cb41cde2d37487edbbe121c6defaf6fc"
 CHANGES = {
     "View/LyricsView.swift": (
         "ced6fde7c586097882139a5c2d0a90aa693940439ce455346d0398d406d6b18e",
@@ -29,7 +29,7 @@ CHANGES = {
         ],
     ),
     "Configuration/LyricsConfiguration.swift": (
-        "d101ea1a7467e27d2a064241f7fa197176a33130155f2dea308762de3746b34e",
+        "cf8bdb287c53792b3d325a5039163f2085dfdde4773a71e236841fb823edf226",
         [
             ("public var effects = Effects()",
              """public var effects = Effects()
