@@ -1,5 +1,6 @@
 import Foundation
 import MelismaFormats
+import MelismaModel
 
 /// Input is the selected source, after MeowX has aligned its own YRC, LRC and
 /// TTML side tracks. Never replace the source cache with the display version.
@@ -38,7 +39,7 @@ nonisolated struct MelismaLyricProcessor: Codable, Equatable, Sendable {
 
     // Keep regex matching, folding and timing repair off the playback UI.
     @concurrent
-    private func clean(_ document: LyricsDocument) async throws -> LyricsContent {
+    private func clean(_ document: MelismaModel.LyricsDocument) async throws -> LyricsContent {
         var options = LyricsPipelineConfiguration.playback
         options.clean.stripCreditLines = stripCredits
         if stripCredits { options.clean.creditRules = rules.creditRules }
@@ -53,7 +54,7 @@ nonisolated struct MelismaLyricProcessor: Codable, Equatable, Sendable {
     func process(_ input: ResolvedLyrics) async -> ResolvedLyrics {
         // Local plain text has no timeline. Leave its original reader intact.
         guard !input.lines.isEmpty, !Task.isCancelled else { return input }
-        let document = LyricsDocument(lines: input.lines, duration: 0, interludes: [], forProcessing: true)
+        let document = MelismaModel.LyricsDocument(lines: input.lines, duration: 0, interludes: [], forProcessing: true)
         guard let content = try? await clean(document) else { return input }
         switch content {
         case .instrumentalPlaceholder:
@@ -112,12 +113,12 @@ nonisolated struct MelismaLyricProcessor: Codable, Equatable, Sendable {
     }
 
     @MainActor
-    private func syllables(_ line: MelismaFormats.LyricLine) -> [LyricSyllable] {
+    private func syllables(_ line: MelismaModel.LyricLine) -> [LyricSyllable] {
         line.isWordTimed ? syllables(line.words) : []
     }
 
     @MainActor
-    private func syllables(_ words: [LyricWord]) -> [LyricSyllable] {
+    private func syllables(_ words: [MelismaModel.LyricWord]) -> [LyricSyllable] {
         words.map { word in
             LyricSyllable(text: word.text, startTime: word.range.start,
                           endTime: word.range.end ?? word.range.start)
