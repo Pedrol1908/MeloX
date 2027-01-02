@@ -1,5 +1,18 @@
 import SwiftUI
 
+extension ArtworkCollectionPalette {
+    var colorScheme: ColorScheme { prefersDarkAppearance ? .dark : .light }
+    var backgroundColor: Color { color(backgroundRGB) }
+    var primaryColor: Color { color(primaryRGB) }
+    var secondaryColor: Color { color(secondaryRGB) }
+    var iconColor: Color { color(iconRGB) }
+    var separatorColor: Color { secondaryColor.opacity(0.24) }
+
+    private func color(_ rgb: RGB) -> Color {
+        Color(.sRGB, red: rgb.x, green: rgb.y, blue: rgb.z)
+    }
+}
+
 extension ArtworkDetailPalette {
     var colorScheme: ColorScheme {
         prefersDarkAppearance ? .dark : .light

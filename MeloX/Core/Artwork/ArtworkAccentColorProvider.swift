@@ -2,18 +2,20 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 import Foundation
 
-struct ArtworkDetailPalette: Equatable, Sendable {
+nonisolated struct ArtworkDetailPalette: Equatable, Sendable {
     let backgroundRGB: SIMD3<Double>
     let accentRGB: SIMD3<Double>
     let prefersDarkAppearance: Bool
+    let collection: ArtworkCollectionPalette?
 
-    nonisolated static func fallback(prefersDarkAppearance: Bool) -> Self {
+    static func fallback(prefersDarkAppearance: Bool) -> Self {
         Self(
             backgroundRGB: SIMD3<Double>(
                 repeating: prefersDarkAppearance ? 0.16 : 0.88
             ),
             accentRGB: ArtworkAccentColorProvider.fallback,
-            prefersDarkAppearance: prefersDarkAppearance
+            prefersDarkAppearance: prefersDarkAppearance,
+            collection: nil
         )
     }
 }
@@ -154,12 +156,14 @@ actor ArtworkAccentColorProvider {
         includesFlowingLight: Bool = true
     ) -> ArtworkDetailAssets {
         let preparedImage = downsampled(image)
+        let grid: ArtworkFlowingLightPalette? = includesFlowingLight
+            ? makeFlowingLightPalette(from: preparedImage) : nil
         return ArtworkDetailAssets(
             palette: makeDetailPalette(
-                from: averageColor(of: preparedImage)
+                from: averageColor(of: preparedImage),
+                collection: grid.map { ArtworkCollectionPalette(samples: $0.colorsRGB) }
             ),
-            flowingLightPalette: includesFlowingLight
-                ? makeFlowingLightPalette(from: preparedImage) : .fallback,
+            flowingLightPalette: grid ?? .fallback,
             blurredBackdropImage: makeBlurredBackdrop(
                 from: preparedImage
             )
@@ -281,7 +285,8 @@ actor ArtworkAccentColorProvider {
     }
 
     private func makeDetailPalette(
-        from source: SIMD3<Double>
+        from source: SIMD3<Double>,
+        collection: ArtworkCollectionPalette?
     ) -> ArtworkDetailPalette {
         let luminance = relativeLuminance(source)
         let prefersDarkAppearance = luminance < 0.52
@@ -296,7 +301,8 @@ actor ArtworkAccentColorProvider {
         return ArtworkDetailPalette(
             backgroundRGB: clamped(backgroundRGB),
             accentRGB: readableAccent(source),
-            prefersDarkAppearance: prefersDarkAppearance
+            prefersDarkAppearance: prefersDarkAppearance,
+            collection: collection
         )
     }
 

@@ -42,6 +42,13 @@ struct TabletMiniPlayerScrubChecks {
         scrub.editing(false, player: player)
         precondition(slider.wrappedValue == 73 && player.seeks.isEmpty)
 
+        // An idle press freezes the slider, never the clock or the lyrics.
+        scrub.editing(true, player: player, holding: 73)
+        player.progress = 75
+        precondition(slider.wrappedValue == 73 && scrub.previewPosition(for: player) == nil)
+        scrub.editing(false, player: player)
+        precondition(slider.wrappedValue == 75 && player.seeks.isEmpty)
+
         // An intentional drag to the start is still a valid seek.
         scrub.editing(true, player: player)
         slider.wrappedValue = 12

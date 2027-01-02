@@ -20,6 +20,62 @@ CHANGES = {
              """/// MeowX iOS: nil preserves MelismaKit's normal shared solver.
     public var meowXScaleSpring: SpringParameters?
     public var configuration = LyricsConfiguration() {"""),
+            ("private var contentToggleReflowPending = false",
+             """private var contentToggleReflowPending = false
+    // In follow mode the renderer already anchors the sung line at the top.
+    // While browsing, the line being read can be far from the playback cue.
+    private var meowXReadingAnchor: (row: Int, top: Double)?
+
+    private func meowXBeginAnnotationChange(at now: Double, animated: Bool) {
+        guard pendingEntryAnimation == nil, runningEntryAnimation == nil,
+              let frame = lastFrame, frame.groups.count == groups.count,
+              !touchScroll.ownsOffset else { return }
+        var closest = Double.infinity
+        let midpoint = Double(bounds.midY)
+        for row in frame.groups where row.opacity > 0 && row.y + row.height > 0 && row.y < bounds.height {
+            let group = groups[row.index]
+            // Read the live spring, not the previous target. A second toggle may
+            // arrive halfway through the first. Keep scale, ink and word lift.
+            let top = group.y.value(now)
+            if animated {
+                group.y.snap(top, at: now)
+                group.cascadeStart = 0
+                group.isReflowing = true
+                group.reflowTarget = nil
+            }
+            let distance = abs(top + row.height * 0.5 - midpoint)
+            if interaction.suspended && distance < closest {
+                closest = distance
+                meowXReadingAnchor = (row.index, top)
+            }
+        }
+    }"""),
+            ("        if needsReflow {\n            reflowAnimatesContent =",
+             """        if seek || returning || !interaction.suspended || touchScroll.ownsOffset
+            || widthChanged || heightOnlyChanged || needsReflow {
+            meowXReadingAnchor = nil
+        }
+        if needsReflow {
+            if contentToggleReflowPending && !seek && !returning && !widthChanged
+                && !heightOnlyChanged && groups.count == prepared.count && scale == lastScale {
+                meowXBeginAnnotationChange(at: now, animated: springEnabled)
+            }
+            reflowAnimatesContent ="""),
+            ("beginIncrementalReflow(focus: snapshot.focus)\n                lastSize",
+             "beginIncrementalReflow(focus: meowXReadingAnchor?.row ?? snapshot.focus)\n                lastSize"),
+            ("        // UIKit may be carrying a real overscroll past either end.",
+             """        // Recompute from the absolute screen coordinate on each batch.
+        // Corrections never accumulate and do not generate user-scroll events.
+        if let anchor = meowXReadingAnchor, groups.indices.contains(anchor.row) {
+            var target = baseOrigin + offsets[anchor.row] - focusOffset
+            if configuration.layout.focusAnchor == .center { target -= anchorHeight / 2 }
+            if configuration.layout.focusAnchor == .bottom { target -= anchorHeight }
+            interaction.offset = target - anchor.top
+        }
+        if !reflowInProgress { meowXReadingAnchor = nil }
+        // UIKit may be carrying a real overscroll past either end."""),
+            ("        let oldOffset = interaction.offset",
+             "        meowXReadingAnchor = nil\n        let oldOffset = interaction.offset"),
             ("group.setMotion(y: target, scale: targetScale, focused: focused, at: now,",
              """group.setMotion(y: target, scale: targetScale, focused: focused, at: now,
                                 accent: scaleEnabled && clock.isPlaying && presentationActive

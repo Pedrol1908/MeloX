@@ -227,7 +227,10 @@ struct PlaylistDetailView: View {
             } catch {
                 return
             }
-            withAnimation(artworkTransitionAnimation) {
+            guard !Task.isCancelled else { return }
+            // Avoid briefly cross-fading light text onto a light background (and vice versa).
+            let nextScheme = scheme(for: loadedAssets.palette)
+            withAnimation(interfaceColorScheme == nextScheme ? artworkTransitionAnimation : nil) {
                 artworkPalette = loadedAssets.palette
                 blurredBackdropImage = loadedAssets.blurredBackdropImage
             }
@@ -318,8 +321,13 @@ struct PlaylistDetailView: View {
         UIDevice.current.userInterfaceIdiom == .phone && !prefersToplistLayout && !displayedPlaylist.isOfficialToplist
     }
 
-    private var interfaceColorScheme: ColorScheme {
-        usesPhoneArtwork ? .dark : resolvedPalette.colorScheme
+    private var interfaceColorScheme: ColorScheme { scheme(for: resolvedPalette) }
+
+    private func scheme(for palette: ArtworkDetailPalette) -> ColorScheme {
+        if !prefersToplistLayout, !displayedPlaylist.isOfficialToplist, let colors = palette.collection {
+            return colors.colorScheme
+        }
+        return usesPhoneArtwork ? .dark : palette.colorScheme
     }
 
     private var artworkTransitionAnimation: Animation? {
@@ -389,7 +397,7 @@ struct PlaylistDetailView: View {
             } label: {
                 MusicToolbarSymbol(systemName: "square.and.arrow.up", emphasizesCollectionAction: usesPhoneArtwork)
             }
-            .tint(usesPhoneArtwork ? Color.white : nil)
+            .tint(usesPhoneArtwork ? (resolvedPalette.collection?.primaryColor ?? Color.white) : nil)
             .accessibilityLabel(L10n.format("ui.common.share_named", collectionTitle))
             .accessibilityIdentifier("collection-toolbar-share")
 
@@ -436,7 +444,7 @@ struct PlaylistDetailView: View {
             } label: {
                 MusicToolbarSymbol(systemName: "ellipsis", emphasizesCollectionAction: usesPhoneArtwork)
             }
-            .tint(usesPhoneArtwork ? Color.white : nil)
+            .tint(usesPhoneArtwork ? (resolvedPalette.collection?.primaryColor ?? Color.white) : nil)
             .accessibilityLabel("ui.common.more")
             .accessibilityIdentifier("collection-toolbar-more")
         }

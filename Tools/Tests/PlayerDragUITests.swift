@@ -19,10 +19,15 @@ final class PlayerDragUITests: XCTestCase {
         try assertPosition(track, near: 0)
         capture("seek-start")
 
+        let distantSeek = track.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.5))
+        distantSeek.tap()
+        try assertPosition(track, near: 0)
+        distantSeek.press(forDuration: 0.6)
+        try assertPosition(track, near: 0)
         drag(track, from: 0.20, to: 0.75, vertical: 30, name: "seek-forward")
-        try assertPosition(track, near: 0.75)
+        try assertPosition(track, near: 0.55)
         drag(track, from: 0.75, to: 0.35, vertical: -30, name: "seek-backward")
-        try assertPosition(track, near: 0.35)
+        try assertPosition(track, near: 0.15)
 
         let volume = app.descendants(matching: .any)["MeowX.volume"].firstMatch
         XCTAssertTrue(volume.exists && volume.isHittable)
@@ -39,7 +44,7 @@ final class PlayerDragUITests: XCTestCase {
         drag(volume, from: 0.5, to: 0.25, vertical: 30, name: "volume-quarter")
         try assertVolume(volume, percent: 25)
         XCTAssertTrue(track.exists && track.isHittable)
-        try assertPosition(track, near: 0.35)
+        try assertPosition(track, near: 0.15)
     }
 
     func testTranslationTapAndSlide() throws {

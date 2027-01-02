@@ -59,7 +59,7 @@ struct AlbumDetailContent: View {
                     Text(L10n.format("ui.common.song_count", songs.count))
                 }
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.collection?.secondaryColor ?? Color.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)
             }

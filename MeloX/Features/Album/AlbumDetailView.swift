@@ -138,7 +138,10 @@ struct AlbumDetailView: View {
             } catch {
                 return
             }
-            withAnimation(artworkTransitionAnimation) {
+            guard !Task.isCancelled else { return }
+            // Avoid briefly cross-fading light text onto a light background (and vice versa).
+            let nextScheme = scheme(for: loadedAssets.palette)
+            withAnimation(interfaceColorScheme == nextScheme ? artworkTransitionAnimation : nil) {
                 artworkPalette = loadedAssets.palette
                 blurredBackdropImage = loadedAssets.blurredBackdropImage
             }
@@ -202,8 +205,10 @@ struct AlbumDetailView: View {
         UIDevice.current.userInterfaceIdiom == .phone
     }
 
-    private var interfaceColorScheme: ColorScheme {
-        usesPhoneArtwork ? .dark : resolvedPalette.colorScheme
+    private var interfaceColorScheme: ColorScheme { scheme(for: resolvedPalette) }
+
+    private func scheme(for palette: ArtworkDetailPalette) -> ColorScheme {
+        palette.collection?.colorScheme ?? (usesPhoneArtwork ? .dark : palette.colorScheme)
     }
 
     private var artworkTransitionAnimation: Animation? {
@@ -257,7 +262,7 @@ struct AlbumDetailView: View {
             } label: {
                 MusicToolbarSymbol(systemName: "square.and.arrow.up", emphasizesCollectionAction: usesPhoneArtwork)
             }
-            .tint(usesPhoneArtwork ? Color.white : nil)
+            .tint(usesPhoneArtwork ? (resolvedPalette.collection?.primaryColor ?? Color.white) : nil)
             .accessibilityLabel("ui.album.share")
             .accessibilityIdentifier("collection-toolbar-share")
 
@@ -305,7 +310,7 @@ struct AlbumDetailView: View {
             } label: {
                 MusicToolbarSymbol(systemName: "ellipsis", emphasizesCollectionAction: usesPhoneArtwork)
             }
-            .tint(usesPhoneArtwork ? Color.white : nil)
+            .tint(usesPhoneArtwork ? (resolvedPalette.collection?.primaryColor ?? Color.white) : nil)
             .accessibilityLabel("ui.common.more")
             .accessibilityIdentifier("collection-toolbar-more")
         }

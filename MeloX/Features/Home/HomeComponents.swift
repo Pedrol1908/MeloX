@@ -1,12 +1,9 @@
 import SwiftUI
 
 struct HomeEditorialCard: View {
-    let eyebrow: String
-    let title: String
-    let subtitle: String
-    let systemImage: String
-    let colors: [Color]
+    let action: HomeQuickAction
     let isCompact: Bool
+    let allowsMotion: Bool
 
     @ScaledMetric(relativeTo: .body) private var compactCardHeight = 132.0
 
@@ -24,17 +21,17 @@ struct HomeEditorialCard: View {
 
     private var compactContent: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: systemImage)
+            Image(systemName: action.systemImage)
                 .font(.title2.weight(.semibold))
                 .accessibilityHidden(true)
 
             Spacer(minLength: 8)
 
-            Text(title)
+            Text(action.title)
                 .font(.headline)
                 .lineLimit(2)
 
-            Text(subtitle)
+            Text(action.subtitle)
                 .font(.caption)
                 .foregroundStyle(.white.opacity(0.85))
                 .lineLimit(2)
@@ -44,39 +41,31 @@ struct HomeEditorialCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: compactCardHeight)
         .background {
-            LinearGradient(
-                colors: colors,
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            HomeActionBackdrop(action: action, allowsMotion: allowsMotion)
         }
         .clipShape(.rect(cornerRadius: 14))
     }
 
     private var standardContent: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(eyebrow.uppercased())
+            Text(action.eyebrow.uppercased())
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
 
-            Text(title)
+            Text(action.title)
                 .font(.title3)
                 .foregroundStyle(.primary)
                 .lineLimit(1)
 
-            Text(subtitle)
+            Text(action.subtitle)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
 
             ZStack(alignment: .bottomLeading) {
-                LinearGradient(
-                    colors: colors,
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+                HomeActionBackdrop(action: action, allowsMotion: allowsMotion)
 
-                Image(systemName: systemImage)
+                Image(systemName: action.systemImage)
                     .font(.system(size: 72, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.24))
                     .frame(
@@ -84,7 +73,7 @@ struct HomeEditorialCard: View {
                         maxHeight: .infinity
                     )
 
-                Text(title)
+                Text(action.title)
                     .font(.title.bold())
                     .foregroundStyle(.white)
                     .padding(18)

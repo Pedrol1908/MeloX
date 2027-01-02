@@ -65,6 +65,15 @@ struct ListeningPreviewProbe: View {
                 NavigationStack { LyricsSettingsView() }
             case 18:
                 NavigationStack { MelismaSettingsView() }
+            case 19:
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
+                        ForEach(HomeQuickAction.allCases) { action in
+                            HomeEditorialCard(action: action, isCompact: true, allowsMotion: true)
+                        }
+                    }
+                    .padding()
+                }
             default: Color.black
             }
         }
@@ -122,6 +131,10 @@ struct ListeningPreviewProbe: View {
             log("DONE")
             return
         }
+        checkCollectionRendering()
+        screen = 19
+        await capture("home-cards")
+        await capture("home-cards-motion")
         await checkLibrary()
         settings.shrinksPausedArtwork = true
         // Use independent volume for playback fixtures and exercise the system
@@ -383,13 +396,21 @@ struct ListeningPreviewProbe: View {
             precondition(hit === control, "Visible progress track is blocked")
         }
         let revision = player.seekRevision
-        precondition(control.begin(at: width * 0.12))
-        control.move(to: -5)
-        precondition(scrub.preview == 0)
-        control.move(to: width + 10)
+        let startX = width * 0.12
+        let initial = min(max(player.progress, 0), control.maximum)
+        precondition(control.begin(at: width * 0.88))
+        control.finish(at: width * 0.88 + 1)
+        precondition(player.seekRevision == revision && scrub.preview == nil && !scrub.isEditing)
+        precondition(control.begin(at: startX))
+        precondition(scrub.position(for: player) == initial && scrub.preview == nil)
+        control.move(to: startX - width - 5)
+        precondition(scrub.position(for: player) == 0)
+        control.move(to: startX + width + 10)
         precondition(scrub.preview == control.maximum)
-        control.move(to: width / 2)
-        precondition(scrub.preview == control.maximum / 2 && player.seekRevision == revision)
+        let midpoint = startX + width * CGFloat(0.5 - initial / control.maximum)
+        control.move(to: midpoint)
+        precondition(abs((scrub.preview ?? -1) - control.maximum / 2) < 0.001 && player.seekRevision == revision)
+        log("Relative seek OK: no jump on tap, jitter, clamping and midpoint")
         if captureDrag {
             control.cancelTracking(with: nil)
             precondition(player.seekRevision == revision && !scrub.isEditing)
@@ -399,8 +420,8 @@ struct ListeningPreviewProbe: View {
             await checkLyricDrag(view, track: control, captureDrag: true)
         } else {
             log("Preview at release \(scrub.preview ?? -1), maximum \(control.maximum)")
-            control.finish(at: width / 2)
-            control.finish(at: width / 2)
+            control.finish(at: midpoint)
+            control.finish(at: midpoint)
             log("Seek submitted \(player.progress)")
             precondition(player.seekRevision == revision + 1 && !scrub.isEditing)
         }
@@ -461,6 +482,106 @@ struct ListeningPreviewProbe: View {
         precondition(!scrub.isEditing && scrub.preview == nil)
         await expectFrame("cancelled", seconds: original, row: 3)
         log("Lyric drag OK: \(mode) focus 3 -> 1 -> 5 -> 3, no seek committed")
+    }
+
+    private func checkCollectionRendering() {
+        typealias RGB = SIMD3<Double>
+        let white = RGB(repeating: 1)
+        let red = RGB(1, 0, 0)
+        let blue = RGB(0, 0, 1)
+        let samples: [(RGB, Bool)] = [(.zero, true), (white, false), (red, true), (RGB(1, 1, 0), false)]
+        for (sample, dark) in samples {
+            let p = ArtworkCollectionPalette(samples: [sample])
+            precondition(p.prefersDarkAppearance == dark)
+            precondition(abs(ArtworkCollectionPalette.contrast(p.primaryRGB, on: p.backgroundRGB)) >= 75)
+            precondition(abs(ArtworkCollectionPalette.contrast(p.secondaryRGB, on: p.backgroundRGB)) >= 60)
+            precondition(abs(ArtworkCollectionPalette.contrast(p.iconRGB, on: p.backgroundRGB)) >= 45)
+        }
+        let typical = ArtworkCollectionPalette(samples: [red, red, blue])
+        precondition(typical.backgroundRGB.x > typical.backgroundRGB.z)
+        log("Collection palette OK: APCA ink, icon contrast and dominant OKLab tone")
+
+        let tracks: [Song] = (0..<2000).map { index in
+            let album = Album(id: index, name: "test", picURL: "https://example.org/\(index).jpg")
+            return Song(id: index, name: "row", artists: [], album: album)
+        }
+        let visible = 8...12
+        for forward in [true, false] {
+            let indices = forward ? [13, 14, 15, 16, 17, 18, 7, 6] : [7, 6, 5, 4, 3, 2, 13, 14]
+            let urls = PlaylistTrackWindow.candidates(in: tracks, visible: visible, forward: forward, fallback: nil)
+            let wanted = indices.compactMap { tracks[$0].album?.artworkURL(dimension: 160) }
+            precondition(urls.count == 8 && urls == wanted)
+        }
+        let repeats = Array(repeating: tracks[1], count: 20)
+        precondition(PlaylistTrackWindow.candidates(in: repeats, visible: visible, forward: true, fallback: nil).count == 1)
+        precondition(PlaylistTrackWindow.candidates(in: [], visible: visible, forward: false, fallback: nil).isEmpty)
+        let window = PlaylistTrackWindow()
+        let rows = (0..<5).map { _ in PlaylistTrackIndicator() }
+        for i in rows.indices { window.appear(rows[i], songID: i, position: i) }
+        window.setCurrent(1)
+        precondition(rows.map(\.isCurrent) == [false, true, false, false, false])
+        window.setCurrent(4)
+        precondition(rows.map(\.isCurrent) == [false, false, false, false, true])
+        window.disappear(rows[4])
+        window.setCurrent(nil)
+        window.appear(rows[4], songID: 4, position: 4)
+        precondition(!rows[4].isCurrent)
+        log("Playlist window OK: 2000 rows, both directions, de-duplication, playback and reuse")
+    }
+
+    private func checkReadingAnchor(_ configuration: LyricsConfiguration) {
+        let view = MelismaKit.LyricsView(frame: CGRect(x: 0, y: 0, width: 393, height: 620))
+        view.automaticDisplayUpdates = false
+        view.reduceMotionOverride = false
+        var config = configuration
+        config.layout.focusAnchor = .top
+        config.layout.focusPosition = 0.075
+        config.content.showsTranslation = false
+        config.content.showsRomanization = false
+        view.configuration = config
+        let lines = (0..<22).map { i in
+            LyricLine(time: Double(i * 10), duration: 10, text: "In the sunlight \(i)",
+                      romanization: "sunlight \(i)", translation: "阳光洒落 \(i)")
+        }
+        let document = MelismaModel.LyricsDocument(lines: lines, duration: 220, interludes: [])
+        var now = CACurrentMediaTime()
+        view.install(document: document, time: 42, playing: false, hostTime: now)
+        func advance(_ frames: Int) {
+            for _ in 0..<frames {
+                now += 1.0 / 30.0
+                view.render(at: now)
+            }
+        }
+        advance(65)
+        guard let initial = view.lastFrame else { preconditionFailure("Missing initial lyric frame") }
+        let focus = initial.timeline.focus
+        let row = 11
+        let target = initial.groups[row]
+        view.scroll(by: target.y + target.height / 2 - 310, hostTime: now)
+        advance(3)
+        guard let baseline = view.lastFrame?.groups[row] else { preconditionFailure("No browsing frame") }
+        precondition(row != focus && abs(baseline.y + baseline.height / 2 - 310) < 2)
+        var maxDrift = 0.0
+        var expanded = false
+        for (translation, reading, frames) in [(true, false, 3), (false, false, 2), (true, true, 21), (false, false, 22)] {
+            config.content.showsTranslation = translation
+            config.content.showsRomanization = reading
+            view.configuration = config
+            for _ in 0..<frames {
+                advance(1)
+                guard let frame = view.lastFrame else { preconditionFailure("Missing toggled frame") }
+                let current = frame.groups[row]
+                expanded = expanded || current.height > baseline.height + 1
+                maxDrift = max(maxDrift, abs(current.y - baseline.y))
+                precondition(frame.timeline.focus == focus && current.y.isFinite)
+            }
+        }
+        log("Reading anchor drift \(maxDrift) pt, expanded \(expanded), row \(row), focus \(focus)")
+        precondition(expanded && maxDrift < 2.0)
+        view.synchronize(time: 142, playing: false, seek: true, motion: .immediate, hostTime: now)
+        advance(3)
+        precondition(view.lastFrame?.timeline.focus == 14)
+        log("Reading anchor OK: translation, pronunciation, interrupted toggles and seek")
     }
 
     private func checkMelismaProcessing() async {
@@ -1030,6 +1151,7 @@ struct ListeningPreviewProbe: View {
         settings.backgroundSelection = .appleMusicBackdrop
         precondition(!settings.usesMelismaPresentation && !settings.usesMelismaRenderer)
         settings.usesMelismaRenderer = true
+        checkReadingAnchor(stageLyricsConfiguration)
         checkLyricSpring(stageLyricsConfiguration)
         log("Melisma controls, backdrop and stage OK")
     }

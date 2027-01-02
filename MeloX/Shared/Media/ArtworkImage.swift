@@ -7,13 +7,14 @@ struct ArtworkImage: View {
     var cornerRadius: CGFloat = 10
     var aspectRatio: CGFloat = 1
     var showsProgress = true
+    var cancelOnDisappear = false
 
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
 
     var body: some View {
         GeometryReader { proxy in
             LazyImage(
-                request: imageRequest(for: proxy.size),
+                request: Self.thumbnailRequest(url: url, size: proxy.size),
                 transaction: Transaction(animation: imageLoadAnimation)
             ) { state in
                 content(image: state.image, hasError: state.error != nil)
@@ -22,14 +23,14 @@ struct ArtworkImage: View {
                         height: proxy.size.height
                     )
             }
-            .onDisappear(.lowerPriority)
+            .onDisappear(cancelOnDisappear ? .cancel : .lowerPriority)
         }
         .aspectRatio(aspectRatio, contentMode: .fit)
         .clipShape(.rect(cornerRadius: cornerRadius))
         .accessibilityHidden(true)
     }
 
-    private func imageRequest(for size: CGSize) -> ImageRequest? {
+    static func thumbnailRequest(url: URL?, size: CGSize) -> ImageRequest? {
         guard let url else { return nil }
 
         var request = ImageRequest(url: url)

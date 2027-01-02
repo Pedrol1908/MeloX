@@ -4,6 +4,7 @@ import SwiftUI
 @Observable
 final class PlaybackScrub {
     private var songID: Int?
+    private var heldPosition: TimeInterval?
     private(set) var preview: TimeInterval?
     var isEditing: Bool { songID != nil }
 
@@ -14,7 +15,7 @@ final class PlaybackScrub {
     }
 
     func position(for player: PlayerStore) -> TimeInterval {
-        previewPosition(for: player) ?? player.progress
+        previewPosition(for: player) ?? (songID == player.currentSong?.id ? heldPosition : nil) ?? player.progress
     }
 
     func binding(
@@ -32,9 +33,10 @@ final class PlaybackScrub {
         })
     }
 
-    func editing(_ active: Bool, player: PlayerStore) {
+    func editing(_ active: Bool, player: PlayerStore, holding position: TimeInterval? = nil) {
         if active {
             songID = player.currentSong?.id
+            heldPosition = position
             preview = nil
         } else {
             if let preview, songID == player.currentSong?.id { player.seek(to: preview) }
@@ -44,6 +46,7 @@ final class PlaybackScrub {
 
     func cancel() {
         songID = nil
+        heldPosition = nil
         preview = nil
     }
 }

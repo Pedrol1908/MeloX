@@ -91,7 +91,7 @@ struct PlaylistDetailContent: View {
             if !usesToplistLayout && !isLoading && failureMessage == nil {
                 Text(standardMetadata)
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.collection?.secondaryColor ?? Color.secondary)
                     .padding(.top, 16)
             }
         }
@@ -175,6 +175,7 @@ struct MusicCollectionTrackContent: View {
 }
 
 struct StandardMusicCollectionDetailHero: View {
+    @Environment(\.musicCollectionPalette) private var colors
     @Environment(\.musicCollectionDetailMetrics) private var detailMetrics
     let artworkURL: URL?
     let title: String
@@ -237,12 +238,14 @@ struct StandardMusicCollectionDetailHero: View {
                 ExpandablePlaylistDescription(description: descriptionText, previewLines: 2)
                     .padding(.bottom, 18)
             }
-            Color.primary.opacity(0.19).frame(height: 1).padding(.horizontal, 20)
+            (colors?.separatorColor ?? Color.primary.opacity(0.19))
+                .frame(height: 1).padding(.horizontal, 20)
         }
     }
 }
 
 struct MusicCollectionPhoneHeader<Artwork: View, Actions: View>: View {
+    @Environment(\.musicCollectionPalette) private var colors
     var compact = false
     let title: String
     let subtitle: String
@@ -283,7 +286,7 @@ struct MusicCollectionPhoneHeader<Artwork: View, Actions: View>: View {
                     }
                 }
                 .font(compact ? .footnote.weight(.medium) : .caption.weight(.bold))
-                .foregroundStyle(Color.primary.opacity(compact ? 0.6 : 0.74))
+                .foregroundStyle(colors?.secondaryColor ?? Color.primary.opacity(compact ? 0.6 : 0.74))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .padding(.horizontal, 20)
@@ -463,6 +466,7 @@ struct MusicCollectionActionBar<Trailing: View>: View {
     @Environment(\.musicCollectionDetailMetrics) private var detailMetrics
 
     @Environment(\.musicCollectionButtonInk) private var buttonInk
+    @Environment(\.musicCollectionPalette) private var colors
 
     var body: some View {
         if detailMetrics.usesAdaptiveHeader {
@@ -475,7 +479,8 @@ struct MusicCollectionActionBar<Trailing: View>: View {
                         .frame(width: 48, height: 48)
                         .contentShape(.circle)
                 }
-                .background(.primary.opacity(0.11), in: .circle)
+                .foregroundStyle(colors?.iconColor ?? Color.primary)
+                .background(Color.primary.opacity(0.11), in: .circle)
                 .accessibilityLabel("ui.player.shuffle")
                 .disabled(isEmpty || isPreparingPlayback)
 
@@ -499,7 +504,8 @@ struct MusicCollectionActionBar<Trailing: View>: View {
 
                 trailing()
                     .frame(width: 48, height: 48)
-                    .background(.primary.opacity(0.11), in: .circle)
+                    .foregroundStyle(colors?.iconColor ?? Color.primary)
+                    .background(Color.primary.opacity(0.11), in: .circle)
             }
             .padding(.horizontal, 14)
             .buttonStyle(.plain)
@@ -565,6 +571,7 @@ struct MusicCollectionActionBar<Trailing: View>: View {
 }
 
 struct ExpandablePlaylistDescription: View {
+    @Environment(\.musicCollectionPalette) private var colors
     let description: String
     var horizontalPadding: CGFloat = 20
     var previewLines = 3
@@ -582,7 +589,7 @@ struct ExpandablePlaylistDescription: View {
                 // Keep More visible when an album note extends beyond the second line.
                 Text(description)
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Color.primary.opacity(0.74))
+                    .foregroundStyle(colors?.secondaryColor ?? Color.primary.opacity(0.74))
                     .multilineTextAlignment(.leading)
                     .lineLimit(2, reservesSpace: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -603,7 +610,7 @@ struct ExpandablePlaylistDescription: View {
                     "\(description)  \(Text(isExpanded ? L10n.string("ui.common.collapse") : L10n.string("ui.common.more")).bold())"
                 )
                 .font(.body)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(colors?.secondaryColor ?? Color.secondary)
                 .multilineTextAlignment(.leading)
                 .lineLimit(isExpanded ? nil : previewLines)
                 .frame(maxWidth: .infinity, alignment: .leading)

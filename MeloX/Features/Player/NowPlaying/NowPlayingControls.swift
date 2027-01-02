@@ -205,6 +205,14 @@ final class PlaybackSeekControl: UIControl {
     var scrub: PlaybackScrub?
     var maximum: TimeInterval = 1
 
+    // The touch origin and scale stay fixed even if the rail grows under the finger.
+    private struct Drag {
+        let x: CGFloat
+        let position: TimeInterval
+        let secondsPerPoint: Double
+    }
+    private var drag: Drag?
+
     override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
         begin(at: touch.location(in: self).x)
     }
@@ -219,26 +227,36 @@ final class PlaybackSeekControl: UIControl {
     }
 
     override func cancelTracking(with event: UIEvent?) {
+        drag = nil
         scrub?.cancel()
         super.cancelTracking(with: event)
     }
 
     func begin(at x: CGFloat) -> Bool {
-        guard let player, player.currentSong != nil, let scrub, bounds.width > 0 else { return false }
-        scrub.editing(true, player: player)
-        move(to: x)
+        guard let player, player.currentSong != nil, let scrub, !scrub.isEditing,
+              x.isFinite, bounds.width > 0, maximum.isFinite, maximum > 0 else { return false }
+        let current = player.progress
+        guard current.isFinite else { return false }
+        let origin = min(max(current, 0), maximum)
+        let sign = effectiveUserInterfaceLayoutDirection == .rightToLeft ? -1.0 : 1.0
+        drag = Drag(x: x, position: origin, secondsPerPoint: sign * maximum / Double(bounds.width))
+        // Holding the thumb freezes just the labels. Audio and lyrics keep running.
+        scrub.editing(true, player: player, holding: origin)
         return true
     }
 
     func move(to x: CGFloat) {
-        guard let player, let scrub, scrub.isEditing, bounds.width > 0 else { return }
-        let fraction = min(max(x / bounds.width, 0), 1)
-        scrub.binding(for: player, maximum: maximum, seeksOutsideDrag: false).wrappedValue =
-            maximum * Double(effectiveUserInterfaceLayoutDirection == .rightToLeft ? 1 - fraction : fraction)
+        guard let drag, let player, let scrub, scrub.isEditing, x.isFinite else { return }
+        let dx = x - drag.x
+        guard scrub.preview != nil || abs(dx) >= 2 else { return }
+        let time = min(max(drag.position + Double(dx) * drag.secondsPerPoint, 0), maximum)
+        if scrub.preview == nil && time == drag.position { return }
+        scrub.binding(for: player, maximum: maximum, seeksOutsideDrag: false).wrappedValue = time
     }
 
     func finish(at x: CGFloat?) {
-        guard let x, let player, let scrub, scrub.isEditing else {
+        defer { drag = nil }
+        guard let x, x.isFinite, let player, let scrub, scrub.isEditing else {
             scrub?.cancel()
             return
         }

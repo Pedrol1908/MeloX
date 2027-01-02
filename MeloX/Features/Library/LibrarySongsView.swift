@@ -21,6 +21,7 @@ struct LibrarySongsView: View {
     @State private var playbackRequest: (id: UUID, fromHeader: Bool)?
     private var isPreparingPlayback: Bool { playbackRequest?.fromHeader == true }
     @State private var playbackErrorMessage: String?
+    @State private var trackWindow = PlaylistTrackWindow()
     @State private var trackLocator = MusicCollectionTrackLocator()
     @State private var songToLocate: Int?
     @State private var locateErrorMessage: String?
@@ -44,6 +45,8 @@ struct LibrarySongsView: View {
 
                 ForEach(songs.enumerated(), id: \.element.id) { index, song in
                     PlaylistTrackRow(
+                        window: trackWindow,
+                        position: index,
                         song: song,
                         tracks: songs,
                         sourceID: library.likedPlaylistID,
@@ -73,6 +76,8 @@ struct LibrarySongsView: View {
                 paginationFooter
                     .listRowBackground(Color.clear)
             }
+            .modifier(PlaylistTrackUpdates(window: trackWindow, tracks: songs,
+                                           showsArtwork: showsArtwork, fallback: nil))
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .libraryLoad(id: songToLocate) { songID in

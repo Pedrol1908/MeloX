@@ -99,10 +99,19 @@ enum HomeQuickAction: String, CaseIterable, Identifiable {
 struct HomeQuickActionsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.musicShelfLayout) private var layout
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isLuminanceReduced) private var luminanceReduced
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @State private var shelfVisible = true
     @ScaledMetric(relativeTo: .body) private var compactCardWidth = 230.0
 
     let activeAction: HomeQuickAction?
     let perform: (HomeQuickAction) -> Void
+
+    private var allowsMotion: Bool {
+        shelfVisible && scenePhase == .active && !reduceMotion && !luminanceReduced && !lowPower
+    }
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -112,12 +121,9 @@ struct HomeQuickActionsView: View {
                         perform(action)
                     } label: {
                         HomeEditorialCard(
-                            eyebrow: action.eyebrow,
-                            title: action.title,
-                            subtitle: action.subtitle,
-                            systemImage: action.systemImage,
-                            colors: action.colors,
-                            isCompact: settings.compactHomeQuickActions
+                            action: action,
+                            isCompact: settings.compactHomeQuickActions,
+                            allowsMotion: allowsMotion
                         )
                         .overlay {
                             if activeAction == action {
@@ -146,6 +152,11 @@ struct HomeQuickActionsView: View {
         .contentMargins(.horizontal, layout.horizontalPadding, for: .scrollContent)
         .scrollIndicators(.hidden)
         .scrollTargetBehavior(.viewAligned)
+        // Watch the vertical feed here. Each backdrop tracks its horizontal visibility separately.
+        .onScrollVisibilityChange(threshold: 0.01) { shelfVisible = $0 }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
     }
 
     private func accessibilityHint(

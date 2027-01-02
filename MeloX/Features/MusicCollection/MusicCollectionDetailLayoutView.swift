@@ -7,6 +7,7 @@ private struct MusicCollectionDetailMetricsKey: EnvironmentKey {
 
 extension EnvironmentValues {
     @Entry var musicCollectionButtonInk: Color? = nil
+    @Entry var musicCollectionPalette: ArtworkCollectionPalette? = nil
 
     var musicCollectionDetailMetrics: MusicCollectionDetailMetrics {
         get { self[MusicCollectionDetailMetricsKey.self] }
@@ -24,6 +25,11 @@ struct MusicCollectionDetailLayoutView<Header: View, Tracks: View>: View {
     @ViewBuilder let tracks: () -> Tracks
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    private var colors: ArtworkCollectionPalette? {
+        extendsPhoneHeaderUnderToolbar ? nil : palette.collection
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -53,28 +59,30 @@ struct MusicCollectionDetailLayoutView<Header: View, Tracks: View>: View {
                 )
             }
             .environment(\.musicCollectionDetailMetrics, metrics)
-            .environment(\.musicCollectionButtonInk, metrics.usesAdaptiveHeader ? nil : palette.collectionColor)
+            .environment(\.musicCollectionPalette, colors)
+            .environment(\.musicCollectionButtonInk, metrics.usesAdaptiveHeader ? nil : (colors?.backgroundColor ?? palette.collectionColor))
         }
-        .foregroundStyle(.primary)
+        .foregroundStyle(colors?.primaryColor ?? Color.primary)
     }
 
     @ViewBuilder
     private func backdrop(metrics: MusicCollectionDetailMetrics) -> some View {
-        if metrics.usesAdaptiveHeader || extendsPhoneHeaderUnderToolbar {
+        if extendsPhoneHeaderUnderToolbar || (metrics.isTablet && colors == nil) {
             MusicCollectionArtworkBackdrop(blurredArtworkImage: blurredBackdropImage, palette: palette)
         } else {
+            let shade: Color = colors?.prefersDarkAppearance == false ? .white : .black
             ZStack {
-                palette.collectionColor
-                if let blurredBackdropImage {
+                colors?.backgroundColor ?? palette.collectionColor
+                if let blurredBackdropImage, !reduceTransparency {
                     GeometryReader { proxy in
                         Image(decorative: blurredBackdropImage, scale: 1)
                             .resizable().scaledToFill()
                             .frame(width: proxy.size.width, height: proxy.size.height)
                             .clipped()
-                            .opacity(0.12)
+                            .opacity(colors == nil ? 0.12 : ArtworkCollectionPalette.blurOpacity)
                     }
                 }
-                LinearGradient(colors: [.black.opacity(0.06), .clear, .black.opacity(0.16)],
+                LinearGradient(colors: [shade.opacity(0.06), .clear, shade.opacity(0.16)],
                                startPoint: .top, endPoint: .bottom)
             }
             .ignoresSafeArea()
@@ -97,6 +105,7 @@ struct AdaptiveMusicCollectionHero: View {
     var onPlayAll: ((Bool) async -> Void)? = nil
 
     @Environment(\.musicCollectionDetailMetrics) private var metrics
+    @Environment(\.musicCollectionPalette) private var colors
 
     var body: some View {
         Group {
@@ -135,12 +144,12 @@ struct AdaptiveMusicCollectionHero: View {
                 .fixedSize(horizontal: false, vertical: true)
             Text(subtitle)
                 .font(.body)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(colors?.secondaryColor ?? Color.secondary)
                 .lineLimit(2)
             if let metadataText, !metadataText.isEmpty {
                 Text(metadataText)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(colors?.secondaryColor ?? Color.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if metrics.usesWideHeader {
