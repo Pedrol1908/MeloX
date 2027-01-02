@@ -88,30 +88,24 @@ struct MiniPlayerView: View {
                     .clipShape(Capsule())
             }
             .libraryLoad(id: song.album?.artworkURL) { url in
-                Task { @MainActor in
-                    guard !Task.isCancelled else { return }
-                    // Avoid competing with audio for short-lived tracks during fast skipping.
-                    try? await Task.sleep(for: .milliseconds(320))
-                    guard !Task.isCancelled else { return }
-                    let rgb = await ArtworkAccentColorProvider.shared.detailPalette(for: url).accentRGB
-                    guard !Task.isCancelled else { return }
-                    withAnimation(accessibilityReduceMotion ? nil : .easeInOut(duration: 0.38)) {
-                        artworkTint = Color(red: rgb.x, green: rgb.y, blue: rgb.z)
-                    }
+                // Avoid competing with audio for short-lived tracks during fast skipping.
+                try? await Task.sleep(for: .milliseconds(320))
+                guard !Task.isCancelled else { return }
+                let rgb = await ArtworkAccentColorProvider.shared.accentColor(for: url)
+                guard !Task.isCancelled else { return }
+                withAnimation(accessibilityReduceMotion ? nil : .easeInOut(duration: 0.38)) {
+                    artworkTint = Color(red: rgb.x, green: rgb.y, blue: rgb.z)
                 }
             }
             .onChange(of: song.album?.artworkURL) { _, url in
                 if url == nil { artworkTint = .clear }
             }
             .libraryLoad(id: player.isLoading ? song.id : nil) { _ in
-                Task { @MainActor in
-                    guard !Task.isCancelled else { return }
-                    showsPreparation = false
-                    guard player.isLoading else { return }
-                    try? await Task.sleep(for: .milliseconds(280))
-                    guard !Task.isCancelled else { return }
-                    showsPreparation = true
-                }
+                showsPreparation = false
+                guard player.isLoading else { return }
+                try? await Task.sleep(for: .milliseconds(280))
+                guard !Task.isCancelled else { return }
+                showsPreparation = true
             }
             .simultaneousGesture(trackSwipeGesture)
             .accessibilityAction(named: L10n.string("ui.player.previous")) {

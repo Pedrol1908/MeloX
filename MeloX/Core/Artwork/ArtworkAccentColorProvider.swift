@@ -20,10 +20,18 @@ nonisolated struct ArtworkDetailPalette: Equatable, Sendable {
     }
 }
 
-struct ArtworkDetailAssets: @unchecked Sendable {
+// Keep the async result small even when album and playlist colors are available.
+nonisolated final class ArtworkDetailAssets: @unchecked Sendable {
     let palette: ArtworkDetailPalette
     let flowingLightPalette: ArtworkFlowingLightPalette
     let blurredBackdropImage: CGImage?
+
+    init(palette: ArtworkDetailPalette, flowingLightPalette: ArtworkFlowingLightPalette,
+         blurredBackdropImage: CGImage?) {
+        self.palette = palette
+        self.flowingLightPalette = flowingLightPalette
+        self.blurredBackdropImage = blurredBackdropImage
+    }
 
     nonisolated static func fallback(prefersDarkAppearance: Bool) -> Self {
         Self(
@@ -36,16 +44,8 @@ struct ArtworkDetailAssets: @unchecked Sendable {
     }
 }
 
-private nonisolated final class ArtworkDetailAssetsBox: NSObject, @unchecked Sendable {
-    let assets: ArtworkDetailAssets
-
-    init(_ assets: ArtworkDetailAssets) {
-        self.assets = assets
-    }
-}
-
 private nonisolated final class ArtworkDetailAssetsCache: @unchecked Sendable {
-    private let storage = NSCache<NSURL, ArtworkDetailAssetsBox>()
+    private let storage = NSCache<NSURL, ArtworkDetailAssets>()
 
     init() {
         storage.countLimit = 80
@@ -53,7 +53,7 @@ private nonisolated final class ArtworkDetailAssetsCache: @unchecked Sendable {
     }
 
     func assets(for url: URL) -> ArtworkDetailAssets? {
-        storage.object(forKey: url as NSURL)?.assets
+        storage.object(forKey: url as NSURL)
     }
 
     func insert(_ assets: ArtworkDetailAssets, for url: URL) {
@@ -61,7 +61,7 @@ private nonisolated final class ArtworkDetailAssetsCache: @unchecked Sendable {
             $0.width * $0.height * 4
         } ?? 0
         storage.setObject(
-            ArtworkDetailAssetsBox(assets),
+            assets,
             forKey: url as NSURL,
             cost: pixelCost
         )
@@ -97,17 +97,7 @@ actor ArtworkAccentColorProvider {
             return cachedAssets.palette.accentRGB
         }
 
-        return await detailPalette(for: artworkURL).accentRGB
-    }
-
-    func detailPalette(
-        for artworkURL: URL?,
-        fallbackPrefersDarkAppearance: Bool = false
-    ) async -> ArtworkDetailPalette {
-        await detailAssets(
-            for: artworkURL,
-            fallbackPrefersDarkAppearance: fallbackPrefersDarkAppearance
-        ).palette
+        return await detailAssets(for: artworkURL).palette.accentRGB
     }
 
     func detailAssets(

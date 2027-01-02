@@ -38,12 +38,7 @@ struct LibraryOverview: View {
         .navigationTitle("ui.ios.library.title")
         .toolbarTitleDisplayMode(typeSize.isAccessibilitySize ? .large : .inlineLarge)
         .refreshable { await library.refresh(force: true) }
-        .libraryLoad(id: settings.cookie) { _ in
-            Task { @MainActor in
-                guard !Task.isCancelled else { return }
-                await library.refresh()
-            }
-        }
+        .libraryLoad(id: settings.cookie) { _ in await library.refresh() }
         .libraryErrorAlert()
     }
 

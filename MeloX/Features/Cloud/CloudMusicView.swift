@@ -204,10 +204,7 @@ struct CloudMusicView: View {
         }
         .listStyle(.plain)
         .libraryLoad(id: managingSpace ? settings.cookie : nil) { _ in
-            Task { @MainActor in
-                guard !Task.isCancelled else { return }
-                await cloud.loadRemaining()
-            }
+            await cloud.loadRemaining()
         }
         .refreshable {
             await cloud.refresh(force: true)

@@ -118,10 +118,7 @@ struct LibraryView: View {
             }
         }
         .libraryLoad(id: settings.cookie) { _ in
-            Task { @MainActor in
-                guard !Task.isCancelled else { return }
-                await library.refresh()
-            }
+            await library.refresh()
         }
         .libraryErrorAlert()
     }

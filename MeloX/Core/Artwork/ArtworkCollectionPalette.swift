@@ -2,7 +2,9 @@ import Foundation
 
 /// Album and playlist ink in encoded sRGB. Reuses the cover's nine samples
 /// before the animated player applies its own saturation and value adjustments.
-nonisolated struct ArtworkCollectionPalette: Equatable, Sendable {
+/// Share these immutable, SIMD-heavy values instead of copying them through
+/// every artwork task, including the mini player's one-color lookup.
+nonisolated final class ArtworkCollectionPalette: Equatable, Sendable {
     typealias RGB = SIMD3<Double>
 
     let prefersDarkAppearance: Bool
@@ -11,6 +13,12 @@ nonisolated struct ArtworkCollectionPalette: Equatable, Sendable {
     let secondaryRGB: RGB
     let iconRGB: RGB
     static let blurOpacity = 0.075
+
+    static func == (lhs: ArtworkCollectionPalette, rhs: ArtworkCollectionPalette) -> Bool {
+        lhs === rhs || (lhs.prefersDarkAppearance == rhs.prefersDarkAppearance
+            && lhs.backgroundRGB == rhs.backgroundRGB && lhs.primaryRGB == rhs.primaryRGB
+            && lhs.secondaryRGB == rhs.secondaryRGB && lhs.iconRGB == rhs.iconRGB)
+    }
 
     init(samples: [RGB]) {
         let tone = Self.dominantTone(samples)

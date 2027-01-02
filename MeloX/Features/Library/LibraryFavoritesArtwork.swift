@@ -115,24 +115,21 @@ struct LibraryFavoritesArtwork: View {
             .clipShape(.rect(cornerRadius: cornerRadius))
             .accessibilityHidden(true)
             .libraryLoad(id: source) { source in
-                Task { @MainActor in
+                if cover?.source != source {
+                    let loaded = await source.image()
                     guard !Task.isCancelled else { return }
-                    if cover?.source != source {
-                        let loaded = await source.image()
-                        guard !Task.isCancelled else { return }
-                        // Display the decoded cover before sampling the background.
-                        cover = loaded.map { Cover(source: source, image: $0) }
-                    }
-                    guard let onBackdropChange, cover?.backdropReady != true else { return }
-                    guard let cgImage = cover?.image.cgImage else {
-                        onBackdropChange(nil)
-                        return
-                    }
-                    let assets = await ArtworkAccentColorProvider.shared.backdropAssets(forImage: cgImage)
-                    guard !Task.isCancelled, cover?.source == source else { return }
-                    cover?.backdropReady = true
-                    onBackdropChange(assets)
+                    // Display the decoded cover before sampling the background.
+                    cover = loaded.map { Cover(source: source, image: $0) }
                 }
+                guard let onBackdropChange, cover?.backdropReady != true else { return }
+                guard let cgImage = cover?.image.cgImage else {
+                    onBackdropChange(nil)
+                    return
+                }
+                let assets = await ArtworkAccentColorProvider.shared.backdropAssets(forImage: cgImage)
+                guard !Task.isCancelled, cover?.source == source else { return }
+                cover?.backdropReady = true
+                onBackdropChange(assets)
             }
     }
 }
