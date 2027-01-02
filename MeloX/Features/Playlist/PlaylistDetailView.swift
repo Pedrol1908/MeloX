@@ -70,6 +70,93 @@ struct PlaylistDetailView: View {
     }
 
     var body: some View {
+        navigationContent
+            .onAppear {
+                updateTabViewBottomAccessoryVisibility()
+            }
+            .onChange(of: downloadCoordinator.isSelecting) {
+                updateTabViewBottomAccessoryVisibility()
+            }
+            .onChange(of: downloadsEnabled) { _, isEnabled in
+                if !isEnabled {
+                    downloadCoordinator.finishSelection()
+                }
+                updateTabViewBottomAccessoryVisibility()
+            }
+            .onDisappear {
+                setTabViewBottomAccessorySuppressed(false)
+            }
+            .onChange(of: downloadableSongIDs) { _, songIDs in
+                guard downloadCoordinator.isSelecting else { return }
+                downloadCoordinator.retainSelection(in: Set(songIDs))
+            }
+            .task(id: reloadToken) {
+                guard case nil = playlist else { return }
+                await load(waitingForNavigationTransition: true)
+            }
+            .task(id: artworkURL) {
+                await loadArtwork()
+            }
+            .alert(
+                "ui.library.error.title",
+                isPresented: Binding(
+                    get: { library.errorMessage != nil },
+                    set: { isPresented in
+                        if !isPresented {
+                            library.clearError()
+                        }
+                    }
+                )
+            ) {
+                Button("ui.common.ok", role: .cancel) {
+                    library.clearError()
+                }
+            } message: {
+                Text(library.errorMessage ?? L10n.string("ui.common.unknown_error"))
+            }
+            .alert(
+                "ui.downloads.prepare_failed",
+                isPresented: Binding(
+                    get: {
+                        downloadsEnabled
+                            && downloadCoordinator.errorMessage != nil
+                    },
+                    set: { isPresented in
+                        if !isPresented {
+                            downloadCoordinator.clearError()
+                        }
+                    }
+                )
+            ) {
+                Button("ui.common.ok", role: .cancel) {
+                    downloadCoordinator.clearError()
+                }
+            } message: {
+                Text(
+                    downloadCoordinator.errorMessage
+                        ?? L10n.format("ui.music_collection.load_songs_failed", collectionTitle)
+                )
+            }
+            .alert(
+                "ui.library.play_all_failed",
+                isPresented: Binding(
+                    get: { playbackErrorMessage != nil },
+                    set: { isPresented in
+                        if !isPresented {
+                            playbackErrorMessage = nil
+                        }
+                    }
+                )
+            ) {
+                Button("ui.common.ok", role: .cancel) {
+                    playbackErrorMessage = nil
+                }
+            } message: {
+                Text(playbackErrorMessage ?? L10n.string("ui.playlists.load_complete_failed"))
+            }
+    }
+
+    private var detailContent: some View {
         ScrollViewReader { proxy in
             PlaylistDetailContent(
                 playlist: displayedPlaylist,
@@ -155,142 +242,68 @@ struct PlaylistDetailView: View {
         } message: {
             Text(removalError ?? "")
         }
-        .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
-        .searchable(
-            text: $searchQuery,
-            placement: .navigationBarDrawer(displayMode: .automatic),
-            prompt: Text(
-                prefersToplistLayout
-                    ? L10n.string("ui.toplists.search_prompt")
-                    : L10n.string("ui.navigation.search")
-            )
-        )
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(interfaceColorScheme, for: .navigationBar)
-        .toolbar {
-            if downloadsEnabled,
-               downloadCoordinator.isSelecting {
-                downloadSelectionToolbar
-            } else {
-                playlistToolbar(for: displayedPlaylist)
-            }
-        }
-        .toolbarVisibility(
-            downloadsEnabled
-                && downloadCoordinator.isSelecting
-                ? .hidden
-                : .automatic,
-            for: .tabBar
-        )
-        .environment(\.colorScheme, interfaceColorScheme)
-        .onAppear {
-            updateTabViewBottomAccessoryVisibility()
-        }
-        .onChange(of: downloadCoordinator.isSelecting) {
-            updateTabViewBottomAccessoryVisibility()
-        }
-        .onChange(of: downloadsEnabled) { _, isEnabled in
-            if !isEnabled {
-                downloadCoordinator.finishSelection()
-            }
-            updateTabViewBottomAccessoryVisibility()
-        }
-        .onDisappear {
-            setTabViewBottomAccessorySuppressed(false)
-        }
-        .onChange(of: downloadableSongIDs) { _, songIDs in
-            guard downloadCoordinator.isSelecting else { return }
-            downloadCoordinator.retainSelection(in: Set(songIDs))
-        }
-        .task(id: reloadToken) {
-            guard playlist == nil else { return }
-            await load(waitingForNavigationTransition: true)
-        }
-        .task(id: artworkURL) {
-            let transitionDelay = navigationTransitionDelay()
-            defer { transitionDelay.cancel() }
+    }
 
-            let loadedAssets = await ArtworkAccentColorProvider.shared.detailAssets(
-                for: artworkURL,
-                fallbackPrefersDarkAppearance: systemColorScheme == .dark
+    private var navigationContent: some View {
+        detailContent
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(
+                text: $searchQuery,
+                placement: .navigationBarDrawer(displayMode: .automatic),
+                prompt: Text(
+                    prefersToplistLayout
+                        ? L10n.string("ui.toplists.search_prompt")
+                        : L10n.string("ui.navigation.search")
+                )
             )
-            guard !Task.isCancelled else { return }
-            let backdropAlreadyResolved = blurredBackdropImage != nil
-                || loadedAssets.blurredBackdropImage == nil
-            if artworkPalette == loadedAssets.palette,
-               backdropAlreadyResolved {
-                return
-            }
-            do {
-                try await transitionDelay.value
-            } catch {
-                return
-            }
-            guard !Task.isCancelled else { return }
-            // Avoid briefly cross-fading light text onto a light background (and vice versa).
-            let nextScheme = scheme(for: loadedAssets.palette)
-            withAnimation(interfaceColorScheme == nextScheme ? artworkTransitionAnimation : nil) {
-                artworkPalette = loadedAssets.palette
-                blurredBackdropImage = loadedAssets.blurredBackdropImage
-            }
-        }
-        .alert(
-            "ui.library.error.title",
-            isPresented: Binding(
-                get: { library.errorMessage != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        library.clearError()
-                    }
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbarColorScheme(interfaceColorScheme, for: .navigationBar)
+            .toolbar {
+                if downloadsEnabled,
+                   downloadCoordinator.isSelecting {
+                    downloadSelectionToolbar
+                } else {
+                    playlistToolbar(for: displayedPlaylist)
                 }
-            )
-        ) {
-            Button("ui.common.ok", role: .cancel) {
-                library.clearError()
             }
-        } message: {
-            Text(library.errorMessage ?? L10n.string("ui.common.unknown_error"))
+            .toolbarVisibility(
+                downloadsEnabled
+                    && downloadCoordinator.isSelecting
+                    ? .hidden
+                    : .automatic,
+                for: .tabBar
+            )
+            .environment(\.colorScheme, interfaceColorScheme)
+    }
+
+    private func loadArtwork() async {
+        let transitionDelay = navigationTransitionDelay()
+        defer { transitionDelay.cancel() }
+
+        let loadedAssets = await ArtworkAccentColorProvider.shared.detailAssets(
+            for: artworkURL,
+            fallbackPrefersDarkAppearance: systemColorScheme == .dark
+        )
+        guard !Task.isCancelled else { return }
+        let backdropAlreadyResolved = blurredBackdropImage != nil
+            || loadedAssets.blurredBackdropImage == nil
+        if artworkPalette == loadedAssets.palette,
+           backdropAlreadyResolved {
+            return
         }
-        .alert(
-            "ui.downloads.prepare_failed",
-            isPresented: Binding(
-                get: {
-                    downloadsEnabled
-                        && downloadCoordinator.errorMessage != nil
-                },
-                set: { isPresented in
-                    if !isPresented {
-                        downloadCoordinator.clearError()
-                    }
-                }
-            )
-        ) {
-            Button("ui.common.ok", role: .cancel) {
-                downloadCoordinator.clearError()
-            }
-        } message: {
-            Text(
-                downloadCoordinator.errorMessage
-                    ?? L10n.format("ui.music_collection.load_songs_failed", collectionTitle)
-            )
+        do {
+            try await transitionDelay.value
+        } catch {
+            return
         }
-        .alert(
-            "ui.library.play_all_failed",
-            isPresented: Binding(
-                get: { playbackErrorMessage != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        playbackErrorMessage = nil
-                    }
-                }
-            )
-        ) {
-            Button("ui.common.ok", role: .cancel) {
-                playbackErrorMessage = nil
-            }
-        } message: {
-            Text(playbackErrorMessage ?? L10n.string("ui.playlists.load_complete_failed"))
+        guard !Task.isCancelled else { return }
+        // Avoid briefly cross-fading light text onto a light background (and vice versa).
+        let nextScheme = scheme(for: loadedAssets.palette)
+        let transition: Animation? = interfaceColorScheme == nextScheme ? artworkTransitionAnimation : nil
+        withAnimation(transition) {
+            artworkPalette = loadedAssets.palette
+            blurredBackdropImage = loadedAssets.blurredBackdropImage
         }
     }
 

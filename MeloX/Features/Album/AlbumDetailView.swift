@@ -42,6 +42,76 @@ struct AlbumDetailView: View {
     }
 
     var body: some View {
+        navigationContent
+            .onAppear {
+                updateTabViewBottomAccessoryVisibility()
+            }
+            .onChange(of: downloadCoordinator.isSelecting) {
+                updateTabViewBottomAccessoryVisibility()
+            }
+            .onChange(of: downloadsEnabled) { _, isEnabled in
+                if !isEnabled {
+                    downloadCoordinator.finishSelection()
+                }
+                updateTabViewBottomAccessoryVisibility()
+            }
+            .onDisappear {
+                setTabViewBottomAccessorySuppressed(false)
+            }
+            .onChange(of: downloadableSongIDs) { _, songIDs in
+                guard downloadCoordinator.isSelecting else { return }
+                downloadCoordinator.retainSelection(in: Set(songIDs))
+            }
+            .task(id: reloadToken) {
+                guard case nil = album else { return }
+                await load(waitingForNavigationTransition: true)
+            }
+            .task(id: displayedAlbum.artworkURL) {
+                await loadArtwork()
+            }
+            .alert(
+                "ui.album.operation_failed",
+                isPresented: Binding(
+                    get: { operationError != nil },
+                    set: { isPresented in
+                        if !isPresented {
+                            operationError = nil
+                        }
+                    }
+                )
+            ) {
+                Button("ui.common.ok", role: .cancel) {
+                    operationError = nil
+                }
+            } message: {
+                Text(operationError ?? L10n.string("ui.common.unknown_error"))
+            }
+            .alert(
+                "ui.downloads.prepare_failed",
+                isPresented: Binding(
+                    get: {
+                        downloadsEnabled
+                            && downloadCoordinator.errorMessage != nil
+                    },
+                    set: { isPresented in
+                        if !isPresented {
+                            downloadCoordinator.clearError()
+                        }
+                    }
+                )
+            ) {
+                Button("ui.common.ok", role: .cancel) {
+                    downloadCoordinator.clearError()
+                }
+            } message: {
+                Text(
+                    downloadCoordinator.errorMessage
+                        ?? L10n.string("ui.album.load_songs_failed")
+                )
+            }
+    }
+
+    private var detailContent: some View {
         ScrollViewReader { proxy in
             AlbumDetailContent(
                 album: displayedAlbum,
@@ -70,121 +140,64 @@ struct AlbumDetailView: View {
                 await trackLocator.scroll(using: proxy, reduceMotion: accessibilityReduceMotion)
             }
         }
-        .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
-        .searchable(
-            text: $searchQuery,
-            placement: .navigationBarDrawer(displayMode: .automatic),
-            prompt: Text("ui.album.search_prompt")
-        )
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(interfaceColorScheme, for: .navigationBar)
-        .toolbar {
-            if downloadsEnabled,
-               downloadCoordinator.isSelecting {
-                downloadSelectionToolbar
-            } else {
-                albumToolbar
-            }
-        }
-        .toolbarVisibility(
-            downloadsEnabled
-                && downloadCoordinator.isSelecting
-                ? .hidden
-                : .automatic,
-            for: .tabBar
-        )
-        .environment(\.colorScheme, interfaceColorScheme)
-        .onAppear {
-            updateTabViewBottomAccessoryVisibility()
-        }
-        .onChange(of: downloadCoordinator.isSelecting) {
-            updateTabViewBottomAccessoryVisibility()
-        }
-        .onChange(of: downloadsEnabled) { _, isEnabled in
-            if !isEnabled {
-                downloadCoordinator.finishSelection()
-            }
-            updateTabViewBottomAccessoryVisibility()
-        }
-        .onDisappear {
-            setTabViewBottomAccessorySuppressed(false)
-        }
-        .onChange(of: downloadableSongIDs) { _, songIDs in
-            guard downloadCoordinator.isSelecting else { return }
-            downloadCoordinator.retainSelection(in: Set(songIDs))
-        }
-        .task(id: reloadToken) {
-            guard album == nil else { return }
-            await load(waitingForNavigationTransition: true)
-        }
-        .task(id: displayedAlbum.artworkURL) {
-            let transitionDelay = navigationTransitionDelay()
-            defer { transitionDelay.cancel() }
+    }
 
-            let loadedAssets = await ArtworkAccentColorProvider.shared.detailAssets(
-                for: displayedAlbum.artworkURL,
-                fallbackPrefersDarkAppearance: systemColorScheme == .dark
+    private var navigationContent: some View {
+        detailContent
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(
+                text: $searchQuery,
+                placement: .navigationBarDrawer(displayMode: .automatic),
+                prompt: Text("ui.album.search_prompt")
             )
-            guard !Task.isCancelled else { return }
-            let backdropAlreadyResolved = blurredBackdropImage != nil
-                || loadedAssets.blurredBackdropImage == nil
-            if artworkPalette == loadedAssets.palette,
-               backdropAlreadyResolved {
-                return
-            }
-            do {
-                try await transitionDelay.value
-            } catch {
-                return
-            }
-            guard !Task.isCancelled else { return }
-            // Avoid briefly cross-fading light text onto a light background (and vice versa).
-            let nextScheme = scheme(for: loadedAssets.palette)
-            withAnimation(interfaceColorScheme == nextScheme ? artworkTransitionAnimation : nil) {
-                artworkPalette = loadedAssets.palette
-                blurredBackdropImage = loadedAssets.blurredBackdropImage
-            }
-        }
-        .alert(
-            "ui.album.operation_failed",
-            isPresented: Binding(
-                get: { operationError != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        operationError = nil
-                    }
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbarColorScheme(interfaceColorScheme, for: .navigationBar)
+            .toolbar {
+                if downloadsEnabled,
+                   downloadCoordinator.isSelecting {
+                    downloadSelectionToolbar
+                } else {
+                    albumToolbar
                 }
-            )
-        ) {
-            Button("ui.common.ok", role: .cancel) {
-                operationError = nil
             }
-        } message: {
-            Text(operationError ?? L10n.string("ui.common.unknown_error"))
+            .toolbarVisibility(
+                downloadsEnabled
+                    && downloadCoordinator.isSelecting
+                    ? .hidden
+                    : .automatic,
+                for: .tabBar
+            )
+            .environment(\.colorScheme, interfaceColorScheme)
+    }
+
+    private func loadArtwork() async {
+        let transitionDelay = navigationTransitionDelay()
+        defer { transitionDelay.cancel() }
+
+        let loadedAssets = await ArtworkAccentColorProvider.shared.detailAssets(
+            for: displayedAlbum.artworkURL,
+            fallbackPrefersDarkAppearance: systemColorScheme == .dark
+        )
+        guard !Task.isCancelled else { return }
+        let backdropAlreadyResolved = blurredBackdropImage != nil
+            || loadedAssets.blurredBackdropImage == nil
+        if artworkPalette == loadedAssets.palette,
+           backdropAlreadyResolved {
+            return
         }
-        .alert(
-            "ui.downloads.prepare_failed",
-            isPresented: Binding(
-                get: {
-                    downloadsEnabled
-                        && downloadCoordinator.errorMessage != nil
-                },
-                set: { isPresented in
-                    if !isPresented {
-                        downloadCoordinator.clearError()
-                    }
-                }
-            )
-        ) {
-            Button("ui.common.ok", role: .cancel) {
-                downloadCoordinator.clearError()
-            }
-        } message: {
-            Text(
-                downloadCoordinator.errorMessage
-                    ?? L10n.string("ui.album.load_songs_failed")
-            )
+        do {
+            try await transitionDelay.value
+        } catch {
+            return
+        }
+        guard !Task.isCancelled else { return }
+        // Avoid briefly cross-fading light text onto a light background (and vice versa).
+        let nextScheme = scheme(for: loadedAssets.palette)
+        let transition: Animation? = interfaceColorScheme == nextScheme ? artworkTransitionAnimation : nil
+        withAnimation(transition) {
+            artworkPalette = loadedAssets.palette
+            blurredBackdropImage = loadedAssets.blurredBackdropImage
         }
     }
 
