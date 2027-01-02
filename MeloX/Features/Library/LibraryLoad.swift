@@ -1,19 +1,20 @@
 import SwiftUI
 
-// Keep library work outside SwiftUI's task continuation. The iOS 27.3 crash
-// occurred while that continuation was releasing its async context.
+// Keep the keyed lifecycle synchronous. Optimized builds have crashed in
+// swift_task_dealloc when a generic task awaited a stored async (Key) closure.
+// Let each concrete caller create its own task; this modifier only cancels it.
 extension View {
     func libraryLoad<Key: Equatable>(
         id: Key?,
-        perform: @escaping @MainActor (Key) async -> Void
+        launch: @escaping @MainActor (Key) -> Task<Void, Never>
     ) -> some View {
-        modifier(LibraryLoad(key: id, perform: perform))
+        modifier(LibraryLoad(key: id, launch: launch))
     }
 }
 
 private struct LibraryLoad<Key: Equatable>: ViewModifier {
     let key: Key?
-    let perform: @MainActor (Key) async -> Void
+    let launch: @MainActor (Key) -> Task<Void, Never>
     @State private var pending: Task<Void, Never>?
 
     func body(content: Content) -> some View {
@@ -26,10 +27,7 @@ private struct LibraryLoad<Key: Equatable>: ViewModifier {
     private func start(_ key: Key?) {
         cancel()
         guard let key else { return }
-        pending = Task { @MainActor [perform] in
-            guard !Task.isCancelled else { return }
-            await perform(key)
-        }
+        pending = launch(key)
     }
 
     private func cancel() {

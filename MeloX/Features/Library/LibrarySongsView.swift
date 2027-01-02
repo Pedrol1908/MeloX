@@ -81,10 +81,16 @@ struct LibrarySongsView: View {
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .libraryLoad(id: songToLocate) { songID in
-                await locateSong(songID)
+                Task { @MainActor in
+                    guard !Task.isCancelled else { return }
+                    await locateSong(songID)
+                }
             }
             .libraryLoad(id: trackLocator.request) { _ in
-                await trackLocator.scroll(using: proxy, reduceMotion: reduceMotion)
+                Task { @MainActor in
+                    guard !Task.isCancelled else { return }
+                    await trackLocator.scroll(using: proxy, reduceMotion: reduceMotion)
+                }
             }
         }
         .listStyle(.plain)
@@ -158,7 +164,10 @@ struct LibrarySongsView: View {
             emptyState.allowsHitTesting(false)
         }
         .libraryLoad(id: searchRequest) { _ in
-            await prepareSearchResults(debounced: true)
+            Task { @MainActor in
+                guard !Task.isCancelled else { return }
+                await prepareSearchResults(debounced: true)
+            }
         }
         .alert(
             "ui.library.heart_mode_failed",
